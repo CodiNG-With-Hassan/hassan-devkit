@@ -206,26 +206,55 @@ returns tickets (key, title, status category, epic), epics (key, title) and bloc
 
 | kind | read operation |
 |---|---|
-| `jira` | `POST /search/jql` for the issues of the project that are not done, then a second search for the issues that block them (done ones, other projects' ones) so they come with their epic. Edges are `Blocks` links, the epic is the parent, the status category is the status's own category. Sub-tasks are left out. |
+| `jira` | `POST /search/jql` for the issues of the project that are not done, then a second search for the issues that block them (done ones, other projects' ones) so they come with their epic. Edges are `Blocks` links, the epic is the parent, the status category is the status's own category, except that the `tracker.transitions.merged` status is done (GH-77). Sub-tasks are left out. |
 | `github` | `gh issue list --state open`, then one `gh issue view` per issue an open one names as blocker or epic. Edges are `Blocked by #<n>` body lines (also `Blocked by: #1, #2` and the `## Blocked by` section of the upstream ticket template; never a mention inside a sentence or a code fence); the epic is the `Part of #<n>` line or the `## Parent` section; closed is done, open with an assignee is in progress (starting a ticket assigns it), open without one is to do. |
 | `none` | none: the command exits 0 with a note. |
 
-- **Scope**: every ticket that is not done, plus the tickets that block them directly. A done
-  blocker one hop away stays visible as the reason a ticket is ready; done work further back is
-  out. `--epic` narrows the first set to one epic and keeps the direct blockers from any epic.
+- **Scope** (GH-77): every ticket that is not done. A done ticket is never a node, not even as
+  the direct blocker of an open one: the first version drew those to show why a ticket was
+  ready, and in a project with history they outnumbered the open work. `--epic` narrows to one
+  epic and keeps the tickets of other epics that block it directly.
+- **Done** (GH-77): the done status category, and in Jira also the status a merged PR moves a
+  ticket to (`tracker.transitions.merged`, default `Acceptance`; the default name counts when
+  the transition is `null`, since the workflow may still have the status). Jira files that
+  status under "in progress", so every ticket waiting for acceptance was drawn as work in
+  progress and kept what it blocks from being ready, while its code was on `main`. The mapping
+  happens after the read, by status name: a JQL clause that names a status the Jira site does
+  not have is an error.
 - **Ready ticket**: not started, and everything that blocks it is done. Computed on the links
   as read, before scope and reduction, so a blocker that is not a node — an epic, an issue that
   could not be read — still blocks until it is known to be done.
 - **Transitive reduction**: an edge that a longer path already implies is dropped. Edges go one
-  at a time against what is left, so reachability survives links that form a cycle. A path does
-  not count when it runs through a done ticket: dropping the direct edge would leave the blocked
-  ticket with nothing but finished work in front of it.
-- **Chart**: tickets without an epic first, then one subgraph per epic; nodes classed `todo`,
-  `inProgress`, `done`, and `ready` in place of `todo`. Titles are cut to 60 characters and kept
-  from being read as markup or Markdown (Mermaid 11 prints "Unsupported markdown" in the node
-  for a code span or a link); an epic title carries no break opportunity, because a wrapped
-  subgraph title is drawn over the nodes.
-- **Output**: the chart on stdout, notes on stderr, and a Markdown page (chart, colour key, the
+  at a time against what is left, so reachability survives links that form a cycle. Only edges
+  between nodes take part, so a path through a done ticket never implies anything.
+- **Always dark** (GH-77): the chart brings every colour it uses, so it reads the same on any
+  page. Everything sits on a board: one subgraph around the whole chart with a dark `style`,
+  because Mermaid paints no background of its own and a light page would otherwise show
+  through. `themeCSS` on the `<svg>` was tried first and dropped: Mermaid 11.4 applies it from
+  a directive, 11.17 no longer does. The first line is a `%%{init: …}%%` directive with theme
+  `base`, the arrow and box colours and `layout: elk`; a renderer without that layout falls
+  back to the default one. A directive rather than front matter: a renderer that does not know
+  it reads a comment, and the board, the cards, the arrows and the Epics box are coloured again
+  by `style`, `classDef` and `linkStyle` lines that every renderer reads.
+- **Colours** (GH-77): a card is light text on a dark fill with a bright border, in the colour
+  of its epic (grey without one). Sixteen colours are handed out in epic order, the first eight
+  of different hues and none with a green or yellow border; the legend is on the chart, a box of one pill per epic, so a colour that
+  moves when an epic is finished stays explained. Status is not a colour: a ready ticket has a
+  thick green border and a `✅ READY` tag, a started one a dashed yellow border and a
+  `🔨 IN PROGRESS` tag, set by classes applied after the epic class. A test computes the WCAG
+  contrast of every pair: text on its card at 7:1 or more, every border at 3:1 or more against
+  the board and the card it surrounds, arrows and the two status borders at 7:1 or more against
+  the board. `noepic`, `ready` and `wip` are defined on every chart, so the skill can give them
+  to a card it adds.
+- **Critical path** (GH-77): the longest chain of drawn tickets in which each blocks the next,
+  drawn with thick arrows and named on the Markdown page. Among chains of the same length the
+  first in ticket order wins; links that form a cycle are walked once.
+- **Chart**: top down. Epics are no longer subgraphs: with the cards coloured by epic, boxes
+  only spread the layout. Tickets no arrow touches are tied three to a row by invisible links,
+  since side by side they make the chart too wide to read. Titles are cut to 60 characters and
+  kept from being read as markup or Markdown (Mermaid 11 prints "Unsupported markdown" in the
+  node for a code span or a link).
+- **Output**: the chart on stdout, notes on stderr, and a Markdown page (chart, how to read it, the critical path, the
   ready tickets by name) in `docs/tickets/dependencies.md`. The path is in the managed
   `.gitignore` block, so the chart is never committed; `--out` writes elsewhere (`.mmd` /
   `.mermaid`: the chart alone).
@@ -239,13 +268,13 @@ and no link records, is found by reading prose, which is a judgment: that part i
 skill `ticket-graph` (GH-55), not adapter code. The skill runs the command, reads the
 descriptions of the tickets on the chart, redraws the chart with the unlinked dependencies as
 dashed edges and lists each with the sentence it came from. A dependency is not proposed when
-the tracker already links it, when the chart implies it through a path of unfinished tickets
-(the reduction would drop that edge anyway), or when a done ticket, an epic or a sub-task sits
-at either end. The skill then asks which ones to record; that answer is the only consent for a
+the tracker already links it, when the chart implies it through a path of arrows (the
+reduction would drop that edge anyway), or when a done ticket, an epic or a sub-task sits at
+either end. The skill then asks which ones to record; that answer is the only consent for a
 tracker write. A confirmed dependency becomes the link the adapter reads (jira: a `Blocks` link
 with the blocker as inward issue; github: a `Blocked by #<n>` line appended to the issue body),
 and the command runs again, which also verifies the write: the dependency comes back as a solid
-arrow or a path of unfinished tickets, and one the chart's scope leaves out is read back from
+arrow or a path of arrows, and one the chart's scope leaves out is read back from
 the tracker. The write stays in the skill (`gh`, the Jira issue-link call) and adds no adapter
 operation: it happens once per confirmed link, in front of the user.
 
