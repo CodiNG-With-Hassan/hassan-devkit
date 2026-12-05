@@ -17,10 +17,11 @@ From the checkout root, run `hassan-devkit tickets:graph`, with `--epic <KEY>` w
 named an epic. Stdout is the Mermaid chart; an arrow runs from a blocker to the ticket it
 blocks. Show it in a `mermaid` code block, as printed. The chart is always dark and brings
 its own colours: a board (`subgraph board`) behind everything, a card per ticket in the
-colour of its epic, an "Epics" box that names each colour, a thick green border and a
-`✅ READY` tag on a ready ticket, a dashed yellow border and a `🔨 IN PROGRESS` tag on a
-started one, thick arrows along the critical path (the longest chain of tickets that wait
-for each other).
+colour of its epic (grey without one), a thick green border and a `✅ READY` tag on a
+ready ticket, a dashed yellow border and a `🔨 IN PROGRESS` tag on a started one, thick
+arrows along the critical path (the longest chain of tickets that wait for each other).
+The legend that names each colour is the long `subgraph board["…"]` line: the title of the
+board, drawn as one line across its top.
 
 The chart draws the tickets that are not done. A ticket is **done** when it is a closed
 GitHub issue, or a Jira issue whose status category is done or whose status is the one a
@@ -33,9 +34,8 @@ could not be read), report what it printed and stop.
 
 ## 2. Find the unlinked dependencies
 
-The tickets in scope are the cards of the chart (a `legend_…` pill in the "Epics" box is an
-epic, not a ticket). Read every one (description, status, links) the way
-`docs/agents/issue-tracker.md` reads an issue of this tracker:
+The tickets in scope are the cards of the chart. Read every one (description, status, links)
+the way `docs/agents/issue-tracker.md` reads an issue of this tracker:
 
 - **GitHub**: `gh issue list --state open --limit 1000 --json number,title,body,state,assignees`
   returns the open issues in one call; `gh issue view <n> --json …` with the same fields reads
@@ -72,7 +72,8 @@ tell the user the chart of step 1 is complete, and stop.
 ## 3. Show them
 
 Copy the chart of step 1 and add the lines below. Every other line stays as printed: the
-`%%{init: …}%%`, `classDef` and `style` lines are the chart's colours.
+`%%{init: …}%%`, `classDef` and `style` lines are the chart's colours and the
+`subgraph board["…"]` line is its legend.
 
 - Above the last `end` line, which closes the board, one dashed edge per unlinked
   dependency, blocker first: `    ABC_7 -.-> ABC_12`. A node id is the ticket key with `_`
