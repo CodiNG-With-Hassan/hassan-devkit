@@ -233,19 +233,32 @@ returns tickets (key, title, status category, epic), epics (key, title) and bloc
   through. `themeCSS` on the `<svg>` was tried first and dropped: Mermaid 11.4 applies it from
   a directive, 11.17 no longer does. The first line is a `%%{init: …}%%` directive with theme
   `base`, the arrow and box colours and `layout: elk`; a renderer without that layout falls
-  back to the default one. A directive rather than front matter: a renderer that does not know
-  it reads a comment, and the board, the cards, the arrows and the Epics box are coloured again
-  by `style`, `classDef` and `linkStyle` lines that every renderer reads.
+  back to the default one. The directive also sets `flowchart.diagramPadding` to 0: Mermaid
+  leaves a margin of 8px around a chart, and the page showed there as a light frame around
+  the board. A directive rather than front matter: a renderer that does not know
+  it reads a comment, and the board, the cards and the arrows are coloured again by `style`,
+  `classDef` and `linkStyle` lines that every renderer reads.
 - **Colours** (GH-77): a card is light text on a dark fill with a bright border, in the colour
   of its epic (grey without one). Sixteen colours are handed out in epic order, the first eight
-  of different hues and none with a green or yellow border; the legend is on the chart, a box of one pill per epic, so a colour that
-  moves when an epic is finished stays explained. Status is not a colour: a ready ticket has a
-  thick green border and a `✅ READY` tag, a started one a dashed yellow border and a
-  `🔨 IN PROGRESS` tag, set by classes applied after the epic class. A test computes the WCAG
-  contrast of every pair: text on its card at 7:1 or more, every border at 3:1 or more against
+  of different hues and none with a green or yellow border. Status is not a colour: a ready
+  ticket has a thick green border and a `✅ READY` tag, a started one a dashed yellow border
+  and a `🔨 IN PROGRESS` tag, set by classes applied after the epic class. A test computes the
+  WCAG contrast of every pair: text on its card at 7:1 or more, every border at 3:1 or more against
   the board and the card it surrounds, arrows and the two status borders at 7:1 or more against
   the board. `noepic`, `ready` and `wip` are defined on every chart, so the skill can give them
   to a card it adds.
+- **Legend** (GH-77): one line across the top of the board that names every colour on the
+  chart, a swatch and a name each: the epics that have a card (by title, by key when the
+  tracker gave none), "No epic", the borders of a ready and of a started ticket, the thick
+  arrow of the critical path. It is the title of the board subgraph, so it is pinned to the top
+  and takes no part in the layout. The first version drew an "Epics" box of pills among the
+  cards: the layout put it anywhere, and it read as part of the graph. A title takes no class,
+  so the swatches are spans with inline styles, written around three things Mermaid does to a
+  label: it wraps a title at 200px (`white-space:nowrap`), reads `#1e3a8a;` as an entity code
+  (a space before every `;`) and drops the last `;` of the line (every style ends in one). The
+  text colour is on each entry, because Mermaid's own rule for a span in a title beats an
+  inherited colour. After seven entries the legend continues on a next row, so that it does
+  not make the board wider than its cards.
 - **Critical path** (GH-77): the longest chain of drawn tickets in which each blocks the next,
   drawn with thick arrows and named on the Markdown page. Among chains of the same length the
   first in ticket order wins; links that form a cycle are walked once.
