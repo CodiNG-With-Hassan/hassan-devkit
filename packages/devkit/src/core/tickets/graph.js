@@ -139,7 +139,6 @@ const TITLE_LENGTH = 60;
  */
 const BACKGROUND = '#0d1117';
 const BOARD_BORDER = '#30363d';
-const LEGEND_FILL = '#161b22';
 /**
  * One per epic, handed out in this order: the first eight are eight different hues. None has a
  * green or a yellow border, which say ready and in progress, and grey is `NO_EPIC`.
@@ -170,13 +169,16 @@ const IN_PROGRESS = { stroke: '#facc15', 'stroke-width': '3px', 'stroke-dasharra
 /**
  * The Mermaid configuration on the chart's first line: the theme the arrowheads and the page
  * around the board take their colours from, and `layout: elk`, which routes the arrows around
- * the cards. A renderer without that layout falls back to the default one, and one that reads
- * no `init` line sees a comment: the board, the cards, the arrows and the Epics box are coloured
- * again by `style`, `classDef` and `linkStyle` lines, which every renderer reads.
+ * the cards. `diagramPadding: 0` takes away the margin Mermaid leaves around a chart: the board
+ * reaches the edge of the picture, where the page would otherwise show as a frame around it.
+ * A renderer without that layout falls back to the default one, and one that reads no `init`
+ * line sees a comment: the board, the cards and the arrows are coloured again by `style`,
+ * `classDef` and `linkStyle` lines, which every renderer reads.
  */
 export const CHART_THEME = {
   theme: 'base',
   layout: 'elk',
+  flowchart: { diagramPadding: 0 },
   themeVariables: {
     darkMode: true,
     background: BACKGROUND,
@@ -186,14 +188,13 @@ export const CHART_THEME = {
     lineColor: '#c9d1d9',
     clusterBkg: BACKGROUND,
     clusterBorder: BOARD_BORDER,
-    titleColor: '#f0f6fc',
     edgeLabelBackground: BACKGROUND,
   },
 };
 const LINE = CHART_THEME.themeVariables.lineColor;
-const TITLE = CHART_THEME.themeVariables.titleColor;
+const LEGEND_TEXT = '#c9d1d9';
 /** For the contrast test. */
-export const CHART_COLOURS = { background: BACKGROUND, legend: LEGEND_FILL, line: LINE, title: TITLE, epics: EPIC_COLOURS, noEpic: NO_EPIC, ready: READY, inProgress: IN_PROGRESS };
+export const CHART_COLOURS = { background: BACKGROUND, line: LINE, legend: LEGEND_TEXT, epics: EPIC_COLOURS, noEpic: NO_EPIC, ready: READY, inProgress: IN_PROGRESS };
 const INIT_LINE = `%%{init: ${JSON.stringify(CHART_THEME)}}%%`;
 const styleText = (style) => Object.entries(style).map(([property, value]) => `${property}:${value}`).join(',');
 
@@ -229,6 +230,40 @@ function nodeLine(t) {
   return `${nodeId(t.key)}["<b>${t.key}</b><br/>${tag ? `${tag}<br/>` : ''}${labelText(t.title)}"]`;
 }
 
+/**
+ * CSS for a `style` attribute in a label, written around two things Mermaid does to a label.
+ * It reads `#1e3a8a;` as an entity code and breaks the colour, so a `;` never follows a value
+ * directly. And it drops the last `;` of a line that has a colour in a style, which merged the
+ * last two declarations of the legend into one invalid one: every style ends in a `;` to lose.
+ */
+const inlineStyle = (style) => `${Object.entries(style).map(([property, value]) => `${property}:${value}`).join(' ; ')} ;`;
+const span = (style, content = '') => `<span style='${inlineStyle(style)}'>${content}</span>`;
+const SWATCH = { display: 'inline-block', width: '12px', height: '12px', margin: '0 7px 0 0', 'vertical-align': '-2px', 'border-radius': '3px' };
+const swatch = ({ fill = BACKGROUND, stroke }, line = 'solid') => span({ ...SWATCH, background: fill, border: `2px ${line} ${stroke}` });
+const CRITICAL_SWATCH = span({ display: 'inline-block', width: '22px', height: '3px', margin: '0 7px 0 0', 'vertical-align': 'middle', background: LINE });
+/** A legend this long would make the board wider than its cards: it continues on a next row. */
+const LEGEND_ROW = 7;
+
+/**
+ * The legend, as the title of the board: one line across its top, so it takes no part in the
+ * layout of the cards. A swatch and a name for each colour that is on the chart: an epic by its
+ * title (its key when the tracker gave none), "No epic", the borders of a ready and of a started
+ * ticket, the thick arrow of the critical path. The colours are inline styles, since a title
+ * takes no class, and the text colour sits on each entry: Mermaid's own rule for a span in a
+ * title would beat a colour inherited from the span around them. `white-space:nowrap` keeps a
+ * row on one line, where Mermaid would wrap a title at 200px.
+ */
+function legendLabel({ tickets, epics, path }) {
+  const entries = [
+    ...epics.map((epic, i) => [epic, swatch(EPIC_COLOURS[i % EPIC_COLOURS.length])]).filter(([epic]) => tickets.some((t) => t.epic === epic.key)).map(([epic, mark]) => [mark, labelText(epic.title || epic.key)]),
+    ...(tickets.some((t) => t.epic === null) ? [[swatch(NO_EPIC), 'No epic']] : []),
+    ...(tickets.some((t) => t.ready) ? [[swatch(READY), 'Ready']] : []),
+    ...(tickets.some((t) => t.status === 'in-progress') ? [[swatch(IN_PROGRESS, 'dashed'), 'In progress']] : []),
+    ...(path.length > 0 ? [[CRITICAL_SWATCH, 'Critical path']] : []),
+  ].map(([mark, name], i) => `${i > 0 && i % LEGEND_ROW === 0 ? '<br/>' : ''}${span({ margin: '0 10px', color: LEGEND_TEXT }, `${mark}${name}`)}`);
+  return span({ display: 'inline-block', padding: '6px 0 10px', 'white-space': 'nowrap', 'font-size': '14px' }, entries.join(''));
+}
+
 /** Tickets no arrow touches are stacked this many to a row: side by side they make the chart too wide to read. */
 const LOOSE_COLUMNS = 3;
 /** The invisible links that stack `ids` in rows of `columns`: each one under the one a row above it. */
@@ -237,18 +272,16 @@ const stackLinks = (ids, columns) => ids.slice(columns).map((id, i) => `${ids[i]
 /**
  * The graph as a Mermaid flowchart, top down, on a board: one subgraph around everything,
  * painted dark, because Mermaid paints no background of its own and a light page would show
- * through. On it: the "Epics" box with a pill per epic, which names the epic in its colour, a
- * card per ticket and the arrows (blocker → blocked, thick along the critical path). Then the
- * classes: a card takes the class of its epic (`epic_<KEY>`, else `noepic`), then `ready` or
- * `wip` for its border. `noepic`, `ready` and `wip` are defined even when no card has them, for
- * whoever adds a card to the chart (the `ticket-graph` skill). No ticket, no board.
+ * through. On it: a card per ticket and the arrows (blocker → blocked, thick along the critical
+ * path). An epic is a colour and nothing else: no box, no card. The board's title is the legend
+ * that names each colour. Then the classes: a
+ * card takes the class of its epic (`epic_<KEY>`, else `noepic`), then `ready` or `wip` for its
+ * border. `noepic`, `ready` and `wip` are defined even when no card has them, for whoever adds
+ * a card to the chart (the `ticket-graph` skill). No ticket, no board.
  */
 export function renderMermaid({ tickets, epics, edges, path }) {
   if (tickets.length === 0) return `${INIT_LINE}\nflowchart TD\n`;
-  const legendId = (epic) => `legend_${nodeId(epic.key)}`;
-  const legend = [...epics.map((epic) => `${legendId(epic)}(["<b>${epic.key}</b>${epic.title ? ` ${labelText(epic.title)}` : ''}"])`), ...stackLinks(epics.map(legendId), 1)];
   const board = ['direction TB'];
-  if (epics.length > 0) board.push('subgraph legend["Epics"]', '  direction TB', ...legend.map((line) => `  ${line}`), 'end');
   for (const t of tickets) board.push(nodeLine(t));
   const order = new Map(tickets.map((t, i) => [t.key, i]));
   const sorted = [...edges].sort((a, b) => order.get(a.from) - order.get(b.from) || order.get(a.to) - order.get(b.to));
@@ -264,20 +297,19 @@ export function renderMermaid({ tickets, epics, edges, path }) {
   const members = (keep) => tickets.filter(keep).map((t) => nodeId(t.key));
   const classes = [
     ['noepic', NO_EPIC, members((t) => t.epic === null)],
-    ...epics.map((epic, i) => [`epic_${nodeId(epic.key)}`, EPIC_COLOURS[i % EPIC_COLOURS.length], [...members((t) => t.epic === epic.key), legendId(epic)]]),
+    ...epics.map((epic, i) => [`epic_${nodeId(epic.key)}`, EPIC_COLOURS[i % EPIC_COLOURS.length], members((t) => t.epic === epic.key)]),
     ['ready', READY, members((t) => t.ready)],
     ['wip', IN_PROGRESS, members((t) => t.status === 'in-progress')],
   ];
   const lines = [
     INIT_LINE,
     'flowchart TD',
-    '  subgraph board[" "]',
+    `  subgraph board["${legendLabel({ tickets, epics, path })}"]`,
     ...board.map((line) => `    ${line}`),
     '  end',
     ...classes.map(([name, style]) => `  classDef ${name} ${styleText(style)}`),
     ...classes.filter(([, , ids]) => ids.length > 0).map(([name, , ids]) => `  class ${ids.join(',')} ${name}`),
     `  style board ${styleText({ fill: BACKGROUND, stroke: BOARD_BORDER })}`,
-    ...(epics.length > 0 ? [`  style legend ${styleText({ fill: LEGEND_FILL, stroke: BOARD_BORDER, color: TITLE })}`] : []),
     ...(edges.length > 0 ? [`  linkStyle default ${styleText({ stroke: LINE })}`] : []),
   ];
   return `${lines.join('\n')}\n`;
@@ -294,7 +326,7 @@ export function renderDocument(graph, { epic = null } = {}) {
   const parts = [
     `${count}, ${ready.length} ready to start. Done tickets are not drawn. An arrow runs from a blocker to the ticket it blocks.`,
     `\`\`\`mermaid\n${renderMermaid(graph)}\`\`\``,
-    'A card has the colour of its epic, named by the pill of that colour in the Epics box (grey: no epic). Thick green border: **ready** (not started, every blocker done). Dashed yellow border: in progress. Thick arrows: the critical path, the longest chain of tickets that wait for each other.',
+    'The line at the top of the chart names the colours: cards of one epic have one colour (grey: no epic). Thick green border: **ready** (not started, every blocker done). Dashed yellow border: in progress. Thick arrows: the critical path, the longest chain of tickets that wait for each other.',
   ];
   if (ready.length > 0) parts.push(`## Ready to start\n\n${ready.map((t) => `- ${t.key} ${t.title}`).join('\n')}`);
   if (graph.path.length > 0) parts.push(`## Critical path\n\n${graph.path.join(' → ')}`);

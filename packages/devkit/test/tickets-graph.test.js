@@ -143,17 +143,11 @@ test('buildGraph: --epic narrows to that epic and keeps the blockers that explai
 
 test('renderMermaid: a dark board, cards coloured by epic, borders for ready and in progress, a thick critical path', () => {
   assert.equal(
-    renderMermaid(buildGraph(project())),
-    `%%{init: {"theme":"base","layout":"elk","themeVariables":{"darkMode":true,"background":"#0d1117","primaryColor":"#1f2937","primaryTextColor":"#f3f4f6","primaryBorderColor":"#9ca3af","lineColor":"#c9d1d9","clusterBkg":"#0d1117","clusterBorder":"#30363d","titleColor":"#f0f6fc","edgeLabelBackground":"#0d1117"}}}%%
+    renderMermaid(buildGraph(project())).replace(/board\[".*"\]$/m, 'board["(legend)"]'),
+    `%%{init: {"theme":"base","layout":"elk","flowchart":{"diagramPadding":0},"themeVariables":{"darkMode":true,"background":"#0d1117","primaryColor":"#1f2937","primaryTextColor":"#f3f4f6","primaryBorderColor":"#9ca3af","lineColor":"#c9d1d9","clusterBkg":"#0d1117","clusterBorder":"#30363d","edgeLabelBackground":"#0d1117"}}}%%
 flowchart TD
-  subgraph board[" "]
+  subgraph board["(legend)"]
     direction TB
-    subgraph legend["Epics"]
-      direction TB
-      legend_T_100(["<b>T-100</b> Checkout"])
-      legend_T_200(["<b>T-200</b> Search"])
-      legend_T_100 ~~~ legend_T_200
-    end
     T_3["<b>T-3</b><br/>✅ READY<br/>Title of T-3"]
     T_4["<b>T-4</b><br/>🔨 IN PROGRESS<br/>Title of T-4"]
     T_5["<b>T-5</b><br/>Title of T-5"]
@@ -171,21 +165,20 @@ flowchart TD
   classDef ready stroke:#22c55e,stroke-width:4px
   classDef wip stroke:#facc15,stroke-width:3px,stroke-dasharray:6 3
   class T_20 noepic
-  class T_3,T_4,T_5,legend_T_100 epic_T_100
-  class T_10,T_11,legend_T_200 epic_T_200
+  class T_3,T_4,T_5 epic_T_100
+  class T_10,T_11 epic_T_200
   class T_3,T_20 ready
   class T_4 wip
   style board fill:#0d1117,stroke:#30363d
-  style legend fill:#161b22,stroke:#30363d,color:#f0f6fc
   linkStyle default stroke:#c9d1d9
 `,
   );
 });
 
-test('renderMermaid: tickets no arrow touches are stacked three to a row, and a chart without epics has no Epics box', () => {
+test('renderMermaid: tickets no arrow touches are stacked three to a row', () => {
   const chart = renderMermaid(buildGraph({ tickets: ['T-1', 'T-2', 'T-3', 'T-4', 'T-5'].map((key) => ticket(key, 'todo')), edges: [] }));
   assert.deepEqual(chart.match(/^ +\S+ ~~~ \S+$/gm), ['    T_1 ~~~ T_4', '    T_2 ~~~ T_5']);
-  assert.doesNotMatch(chart, /legend|epic_|linkStyle/);
+  assert.doesNotMatch(chart, /epic_|linkStyle/);
   assert.match(chart, /^ {2}class T_1,T_2,T_3,T_4,T_5 noepic$/m);
   assert.match(chart, /^ {2}classDef wip /m, 'defined although no card is in progress: a card added to the chart may be');
   assert.doesNotMatch(chart, /^ {2}class \S+ wip$/m);
@@ -204,25 +197,71 @@ function contrast(a, b) {
 }
 
 test('the chart is dark whatever the page, and every text and line in it is easy to read', () => {
-  const { background, legend, line, title, epics, noEpic, ready, inProgress } = CHART_COLOURS;
+  const { background, line, legend, epics, noEpic, ready, inProgress } = CHART_COLOURS;
   assert.ok(contrast('#ffffff', background) >= 15, 'the board is dark');
   assert.match(renderMermaid(buildGraph(project())), new RegExp(`^ {2}style board fill:${background},`, 'm'), 'the chart paints its own board: Mermaid leaves the background to the page');
+  assert.equal(CHART_THEME.flowchart.diagramPadding, 0, 'no margin around the board: the page would show there as a frame');
   // WCAG: 7 is the enhanced level for text, 3 the minimum for a graphical object.
   for (const [i, { fill, stroke, color }] of [...epics, noEpic].entries()) {
     assert.ok(contrast(color, fill) >= 7, `colour ${i}: text on its card`);
-    for (const behind of [background, legend, fill]) assert.ok(contrast(stroke, behind) >= 3, `colour ${i}: border against ${behind}`);
+    for (const behind of [background, fill]) assert.ok(contrast(stroke, behind) >= 3, `colour ${i}: border against ${behind}`);
   }
   for (const [name, { stroke }] of Object.entries({ ready, inProgress })) {
     assert.ok(contrast(stroke, background) >= 7, `${name}: its border on the board`);
     for (const [i, { fill }] of [...epics, noEpic].entries()) assert.ok(contrast(stroke, fill) >= 3, `${name}: its border around colour ${i}`);
   }
   assert.ok(contrast(line, background) >= 7, 'an arrow on the board');
-  assert.ok(contrast(title, legend) >= 7, 'the title of the Epics box');
   assert.equal(new Set(epics.map((c) => c.fill)).size, epics.length, 'no colour twice');
-  // The init line is a comment to some renderers: the arrows and the Epics title are coloured without it too.
+  // The init line is a comment to some renderers: the arrows are coloured without it too.
   const chart = renderMermaid(buildGraph(project()));
-  assert.ok(chart.includes(`linkStyle default stroke:${line}`) && chart.includes(`color:${title}`));
+  assert.ok(chart.includes(`linkStyle default stroke:${line}`));
+  assert.doesNotMatch(chart, /subgraph legend|^ +T_100[[(]/m, 'an epic is a colour on the chart, never a box or a card');
+  assert.ok(contrast(legend, background) >= 7, 'the text of the legend on the board');
   assert.ok(JSON.stringify(CHART_THEME).includes(line));
+});
+
+/** The legend of a chart, read from the title of its board: a `[name, style of its swatch]` pair per entry, in order. */
+const legendOf = (chart) => [...chart.split('\n')[2].matchAll(/<span style='margin:0 10px ; color:#c9d1d9 ;'><span style='([^']*)'><\/span>([^<]*)<\/span>/g)].map(([, style, name]) => [name, style]);
+
+test('renderMermaid: the title of the board is a legend that names every colour on the chart', () => {
+  const chart = renderMermaid(buildGraph(project()));
+  const entries = legendOf(chart);
+  assert.deepEqual(entries.map(([name]) => name), ['Checkout', 'Search', 'No epic', 'Ready', 'In progress', 'Critical path']);
+  const style = Object.fromEntries(entries);
+  assert.ok(style.Checkout.includes('background:#1e3a8a ; border:2px solid #60a5fa'), 'the colours of the cards of that epic');
+  assert.ok(style.Search.includes('background:#701a75 ; border:2px solid #e879f9'));
+  assert.ok(style['No epic'].includes('background:#1f2937 ; border:2px solid #9ca3af'));
+  assert.ok(style.Ready.includes('border:2px solid #22c55e'));
+  assert.ok(style['In progress'].includes('border:2px dashed #facc15'));
+  assert.ok(style['Critical path'].includes('background:#c9d1d9'), 'a line in the colour of the arrows');
+
+  const board = chart.split('\n')[2];
+  assert.match(board, /^ {2}subgraph board\["[^"]+"\]$/, 'one line, and nothing in it ends the label');
+  assert.match(board, /white-space:nowrap/, 'Mermaid wraps a title at 200px otherwise');
+  // Mermaid reads `#1e3a8a;` in a label as an entity code, and drops the last `;` of the line.
+  assert.doesNotMatch(board, /#[0-9a-f]{6};/);
+  for (const [, declarations] of board.matchAll(/style='([^']*)'/g)) assert.match(declarations, / ;$/);
+
+  // Only what is drawn, an epic without a title by its key, a title never read as markup.
+  const small = renderMermaid(
+    buildGraph({
+      epics: [
+        { key: 'GH-1', title: '' },
+        { key: 'GH-2', title: 'Check-out `and` "payments"' },
+        { key: 'GH-3', title: 'Nothing open' },
+      ],
+      tickets: [ticket('GH-7', 'in-progress', 'GH-1'), ticket('GH-8', 'in-progress', 'GH-2'), ticket('GH-9', 'done', 'GH-3')],
+      edges: [],
+    }),
+  );
+  assert.deepEqual(legendOf(small).map(([name]) => name), ['GH-1', "Check-out 'and' #quot;payments#quot;", 'In progress']);
+});
+
+test('renderMermaid: a long legend continues on a next row', () => {
+  const keys = Array.from({ length: 8 }, (_, i) => `T-${i + 1}`);
+  const chart = renderMermaid(buildGraph({ epics: keys.map((key) => ({ key: `E-${key}`, title: `Epic ${key}` })), tickets: keys.map((key) => ticket(key, 'todo', `E-${key}`)), edges: [] }));
+  assert.equal(legendOf(chart).length, 9);
+  assert.deepEqual(chart.split('\n')[2].split('<br/>').map((row) => legendOf(`\n\n${row}`).length), [7, 2]);
 });
 
 test('renderMermaid: more epics than colours start the palette again', () => {
@@ -243,19 +282,16 @@ test('renderMermaid: titles cannot break out of a label, long ones are cut', () 
   const chart = renderMermaid(graph);
   assert.match(chart, /GH_7\["<b>GH-7<\/b><br\/>✅ READY<br\/>Fix #quot;quotes#quot; #amp; #lt;tags#gt; in #35;12"\]/);
   assert.match(chart, new RegExp(`GH_8\\["<b>GH-8</b><br/>✅ READY<br/>A title x{51}…"\\]`), 'whitespace collapsed, 60 characters kept');
-  assert.match(chart, /legend_GH_1\(\["<b>GH-1<\/b>"\]\)/, 'an epic the tracker gave no title for is named by its key');
 });
 
 test('renderMermaid: a title is never read as Markdown', () => {
   const graph = buildGraph({
-    epics: [{ key: 'GH-1', title: 'Check-out `and` payments' }],
     tickets: [ticket('GH-7', 'in-progress', 'GH-1', '`init` ~~now~~ [docs](https://x.test/a) www.x.test a@x.test')],
     edges: [],
   });
   const chart = renderMermaid(graph);
   // Mermaid 11 prints "Unsupported markdown: codespan | del | link" inside the node otherwise.
   assert.ok(chart.includes(`GH_7["<b>GH-7</b><br/>🔨 IN PROGRESS<br/>'init' ∼∼now∼∼ [docs]\u200b(https:\u200b//x.test/a) www\u200b.x.test a@\u200bx.test"]`), chart);
-  assert.ok(chart.includes(`legend_GH_1(["<b>GH-1</b> Check-out 'and' payments"])`), chart);
 });
 
 test('renderDocument: the chart as a Markdown page that names the ready tickets', () => {
@@ -271,7 +307,7 @@ test('renderDocument: the chart as a Markdown page that names the ready tickets'
 \`\`\`mermaid
 ${renderMermaid(graph)}\`\`\`
 
-A card has the colour of its epic, named by the pill of that colour in the Epics box (grey: no epic). Thick green border: **ready** (not started, every blocker done). Dashed yellow border: in progress. Thick arrows: the critical path, the longest chain of tickets that wait for each other.
+The line at the top of the chart names the colours: cards of one epic have one colour (grey: no epic). Thick green border: **ready** (not started, every blocker done). Dashed yellow border: in progress. Thick arrows: the critical path, the longest chain of tickets that wait for each other.
 
 ## Ready to start
 
