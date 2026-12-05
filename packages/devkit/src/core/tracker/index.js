@@ -15,8 +15,9 @@ import { jiraAdapter } from './jira.js';
  * a status to move (`github`, `none` — an open PR stays the progress signal there) leaves it
  * out. `readTickets` is the read operation behind `tickets:graph`: it resolves to
  * `{ tickets, epics, edges }` (shapes in ../tickets/graph.js) — every ticket that is not done
- * plus the tickets blocking them; `none` leaves it out. It is the one operation that is not
- * best effort: without the tracker there is no chart, so a failure is the command's failure.
+ * plus the tickets blocking them, whose status decides what is ready (the chart draws no done
+ * ticket); `none` leaves it out. It is the one operation that is not best effort: without the
+ * tracker there is no chart, so a failure is the command's failure.
  */
 
 const adapters = {

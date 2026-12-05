@@ -6,6 +6,16 @@ glossary holds the terms the devkit's own design uses.
 
 ## Language
 
+**Critical path**:
+The longest chain of tickets on the ticket dependency chart in which each one blocks the next.
+_Avoid_: longest path, main chain, bottleneck
+
+**Done ticket**:
+A ticket whose work is finished as far as the ticket dependency chart is concerned: its status
+category is done, or it is in the status a merged PR moves it to. It is not drawn and blocks
+nothing.
+_Avoid_: finished ticket, closed ticket, merged ticket
+
 **House skill**:
 A skill written for this way of working and shipped by the devkit itself, as opposed to a skill
 taken from the upstream skills dependency.
