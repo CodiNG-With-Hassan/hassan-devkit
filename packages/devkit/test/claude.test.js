@@ -92,7 +92,8 @@ test('the shipped Claude content names no project', () => {
   }
   // ticket-graph reads and proposes freely; the tracker is written only after the user's answer.
   const graph = readFileSync(join(pkgRoot, 'claude/skills/ticket-graph/SKILL.md'), 'utf8');
-  for (const step of ['hassan-devkit tickets:graph', '--epic <KEY>', 'docs/agents/issue-tracker.md', '-.->', 'word for word', 'Ask which ones to record', 'consent for exactly the links it names', 'Blocked by #<blocker>', '"type": { "name": "Blocks" }', 're-run the command of step 1']) {
+  // It reads done the way the chart does, and redraws the chart without touching its colours.
+  for (const step of ['hassan-devkit tickets:graph', '--epic <KEY>', 'docs/agents/issue-tracker.md', '`tracker.transitions.merged`', '-.->', 'Above the last `end` line', 'class ABC_7 noepic', 'word for word', 'Ask which ones to record', 'consent for exactly the links it names', 'Blocked by #<blocker>', '"type": { "name": "Blocks" }', 're-run the command of step 1']) {
     assert.ok(graph.includes(step), `ticket-graph lacks "${step}"`);
   }
   assert.ok(graph.indexOf('Ask which ones to record') < graph.indexOf('gh issue edit'), 'the question comes before the first tracker write');

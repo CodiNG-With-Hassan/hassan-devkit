@@ -15,15 +15,27 @@ dependencies the user named there.
 
 From the checkout root, run `hassan-devkit tickets:graph`, with `--epic <KEY>` when the user
 named an epic. Stdout is the Mermaid chart; an arrow runs from a blocker to the ticket it
-blocks. Show it in a `mermaid` code block.
+blocks. Show it in a `mermaid` code block, as printed. The chart is always dark and brings
+its own colours: a board (`subgraph board`) behind everything, a card per ticket in the
+colour of its epic, an "Epics" box that names each colour, a thick green border and a
+`✅ READY` tag on a ready ticket, a dashed yellow border and a `🔨 IN PROGRESS` tag on a
+started one, thick arrows along the critical path (the longest chain of tickets that wait
+for each other).
+
+The chart draws the tickets that are not done. A ticket is **done** when it is a closed
+GitHub issue, or a Jira issue whose status category is done or whose status is the one a
+merged PR moves a ticket to: `tracker.transitions.merged` of the `hassan-devkit` block in
+`package.json`, `Acceptance` when that is not set or `null`. That is what "a done ticket"
+means in the steps below.
 
 No chart, no skill: when the command exits with a note (tracker `none`) or fails (the tracker
 could not be read), report what it printed and stop.
 
 ## 2. Find the unlinked dependencies
 
-The tickets in scope are the nodes of the chart. Read every one (description, status, links)
-the way `docs/agents/issue-tracker.md` reads an issue of this tracker:
+The tickets in scope are the cards of the chart (a `legend_…` pill in the "Epics" box is an
+epic, not a ticket). Read every one (description, status, links) the way
+`docs/agents/issue-tracker.md` reads an issue of this tracker:
 
 - **GitHub**: `gh issue list --state open --limit 1000 --json number,title,body,state,assignees`
   returns the open issues in one call; `gh issue view <n> --json …` with the same fields reads
@@ -43,13 +55,13 @@ anything that is not a ticket of this tracker are not dependencies.
 Then settle each one, in this order:
 
 - An epic or a sub-task at either end: drop it. The chart draws tickets; an epic is a
-  subgraph there, never a node.
+  colour there, never a card.
 - The other ticket is not a node: read it the same way. It joins the chart in step 3.
 - A done ticket at either end: drop it. Finished work holds nothing back.
 - The blocked ticket already links the blocker: drop it. It is linked; the chart left the
   arrow out.
-- The chart has a path of arrows from the blocker to the blocked ticket that passes no done
-  ticket: drop it. The links that exist imply it.
+- The chart has a path of arrows from the blocker to the blocked ticket: drop it. The links
+  that exist imply it.
 - The chart has such a path the other way: keep it and mark it as contradicting the tracker.
   Recording it would close a cycle, so the user decides which side is right.
 
@@ -59,18 +71,24 @@ tell the user the chart of step 1 is complete, and stop.
 
 ## 3. Show them
 
-Copy the chart of step 1 and add, above its `classDef` lines:
+Copy the chart of step 1 and add the lines below. Every other line stays as printed: the
+`%%{init: …}%%`, `classDef` and `style` lines are the chart's colours.
 
-- one dashed edge per unlinked dependency, blocker first: `  ABC_7 -.-> ABC_12`. A node id is
-  the ticket key with `_` for `-`, as on the chart's own lines.
-- one node line per ticket that joined in step 2, after the pattern of the others:
-  `  ABC_7["ABC-7<br/>Title in plain words"]:::todo`. The class is `inProgress` for a started
-  ticket (GitHub: an open issue with an assignee), else `todo`. Write the title in letters,
-  digits, spaces and `.,:-` only: Mermaid reads most other punctuation as markup.
+- Above the last `end` line, which closes the board, one dashed edge per unlinked
+  dependency, blocker first: `    ABC_7 -.-> ABC_12`. A node id is the ticket key with `_`
+  for `-`, as on the chart's own lines.
+- In the same place, one node line per ticket that joined in step 2, after the pattern of
+  the others: `    ABC_7["<b>ABC-7</b><br/>Title in plain words"]`, with `🔨 IN PROGRESS<br/>`
+  in front of the title for a started ticket (GitHub: an open issue with an assignee). Write
+  the title in letters, digits, spaces and `.,:-` only: Mermaid reads most other punctuation
+  as markup.
+- At the very end, one line per ticket that joined, for its colour: `  class ABC_7 noepic`,
+  or the `epic_<KEY>` class of its epic when the chart defines that class. A started ticket
+  takes a second line, `  class ABC_7 wip`.
 
 Show the redrawn chart in a `mermaid` code block and say how to read it: solid is a link in
-the tracker, dashed an unlinked dependency, and an amber node with a dashed arrow into it is
-a ticket the tracker shows as ready that may not be. Under it the list, one line each:
+the tracker, dashed an unlinked dependency, and a card tagged READY with a dashed arrow into
+it is a ticket the tracker shows as ready that may not be. Under it the list, one line each:
 
 ```
 - ABC-7 → ABC-12, from ABC-12: "Needs the export endpoint of ABC-7 before the page can load."
@@ -105,8 +123,8 @@ Record each confirmed dependency as the link `tickets:graph` reads:
   ```
 
 Then re-run the command of step 1 and show the new chart. A recorded dependency is now a
-solid arrow from its blocker to its blocked ticket, or a path of arrows that passes no done
-ticket. One that runs the other way is a failed write. One that does not show at all: read
+solid arrow from its blocker to its blocked ticket, or a path of arrows from the one to the
+other. One that runs the other way is a failed write. One that does not show at all: read
 the blocked ticket back from the tracker, since the chart's scope leaves some links out
 (`--epic` draws the epic's tickets and their direct blockers only). The link is there, or it
 is a failed write too. Report a failed write with the ticket to fix by hand.
