@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { TRANSITION_EVENTS } from '../config.js';
+import { DEFAULT_TRANSITIONS, TRANSITION_EVENTS } from '../config.js';
 import { parseEnv } from '../env-block.js';
 
 /**
@@ -125,15 +125,24 @@ export function jiraWithBlockers(open, fetched) {
   return [...open, ...fetched, ...jiraMissingReferences(open).filter((key) => !have.has(key)).map((key) => embedded.get(key))];
 }
 
-const statusOf = (issue) => STATUS_BY_CATEGORY[issue.fields?.status?.statusCategory?.key] ?? 'todo';
+/**
+ * The status a merged PR moves a ticket to (`Acceptance` by default). The name is known even
+ * when the `merged` transition is off: the workflow may still have the status.
+ */
+const mergedStatus = (tracker) => tracker?.transitions?.merged ?? DEFAULT_TRANSITIONS.merged;
 
 /**
  * Pure: Jira issues as the ticket graph's input. Status category comes from the status's own
- * category, so a project's custom statuses need no mapping. Epics (and anything above) become
- * the groups, known from their own issue or from a child naming them as parent; sub-tasks are
- * left out — the chart is about tickets. A link is reported by both of its issues: one edge.
+ * category, so a project's custom statuses need no mapping. The one exception is the status a
+ * merged PR moves a ticket to: Jira files it under "in progress", but the work is on `main`,
+ * so the ticket is done here — out of the chart, and no longer holding back what it blocks.
+ * Epics (and anything above) become the groups, known from their own issue or from a child
+ * naming them as parent; sub-tasks are left out — the chart is about tickets. A link is
+ * reported by both of its issues: one edge.
  */
-export function jiraTicketData(issues) {
+export function jiraTicketData(issues, tracker) {
+  const merged = mergedStatus(tracker);
+  const statusOf = (issue) => (sameStatus(issue.fields?.status?.name, merged) ? 'done' : (STATUS_BY_CATEGORY[issue.fields?.status?.statusCategory?.key] ?? 'todo'));
   const epics = new Map();
   const tickets = [];
   const edges = new Map();
@@ -163,9 +172,11 @@ async function search(creds, jql) {
 
 export const jiraAdapter = {
   /**
-   * The project's issues that are not done, plus the issues blocking them (done ones, other
-   * projects' ones) in a second search so they come with their epic. A blocker that search
-   * does not return is taken as the link embeds it: status known, epic not.
+   * The project's issues that are not in a done status, plus the issues blocking them (done
+   * ones, other projects' ones) in a second search so they come with their epic. A blocker
+   * that search does not return is taken as the link embeds it: status known, epic not. The
+   * status a merged PR moves a ticket to is settled after the read (`jiraTicketData`), not in
+   * the JQL: a query that names a status the Jira site does not have is an error.
    */
   async readTickets({ tracker, note }) {
     const creds = loadJiraCredentials(tracker);
@@ -182,7 +193,7 @@ export const jiraAdapter = {
         note(`reading the blocking issues failed (${e.message}) — they are drawn without their epic`);
       }
     }
-    return jiraTicketData(jiraWithBlockers(open, fetched));
+    return jiraTicketData(jiraWithBlockers(open, fetched), tracker);
   },
 
   async startTicket({ key, tracker, log, note }) {

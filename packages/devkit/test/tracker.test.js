@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { cmdTransition } from '../src/commands/tracker.js';
 import { agentsDocs, renderIssueTrackerDoc, renderTriageLabelsDoc } from '../src/core/agents-docs.js';
 import { githubAdapter, githubAssignArgs, githubListArgs, githubMissingReferences, githubTicketData, githubViewArgs, parseBlockedBy, parseParent } from '../src/core/tracker/github.js';
+import { buildGraph } from '../src/core/tickets/graph.js';
 import { readTickets, registerTracker, startTicket, transitionTicket } from '../src/core/tracker/index.js';
 import { jiraAdapter, jiraKeysJql, jiraMissingReferences, jiraOpenJql, jiraSearchBody, jiraTicketData, jiraWithBlockers, pickTransition, resolveJiraCredentials, ticketStanding } from '../src/core/tracker/jira.js';
 
@@ -208,9 +209,9 @@ test('github read: open issues name the closed ones to fetch; issues become tick
 });
 
 const BLOCKS = { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' };
-const jiraIssue = (key, summary, category, { level = 0, parent = null, links = [] } = {}) => ({
+const jiraIssue = (key, summary, category, { level = 0, parent = null, links = [], status = undefined } = {}) => ({
   key,
-  fields: { summary, status: { statusCategory: { key: category } }, issuetype: { hierarchyLevel: level, subtask: level < 0 }, parent, issuelinks: links },
+  fields: { summary, status: { name: status, statusCategory: { key: category } }, issuetype: { hierarchyLevel: level, subtask: level < 0 }, parent, issuelinks: links },
 });
 const epicStub = (key, summary, category = 'indeterminate') => ({ key, fields: { summary, status: { statusCategory: { key: category } }, issuetype: { hierarchyLevel: 1 } } });
 const jiraOpen = [
@@ -264,6 +265,23 @@ test('jira read: a blocker the second search did not return is taken as its link
       ['OPS-4', 'done', null],
     ],
   );
+});
+
+test('jira read: the status a merged PR moves a ticket to is done, whatever category Jira gives it', () => {
+  const issues = [
+    jiraIssue('DAZ-1', 'Cart', 'indeterminate', { status: 'Acceptance' }),
+    jiraIssue('DAZ-2', 'Pay', 'indeterminate', { status: 'In Review' }),
+    jiraIssue('DAZ-3', 'Receipt', 'indeterminate', { status: 'In UAT' }),
+    jiraIssue('DAZ-4', 'Mail', 'new', { status: 'To Do', links: [{ type: BLOCKS, inwardIssue: { key: 'DAZ-1' } }] }),
+  ];
+  const statuses = (tracker) => jiraTicketData(issues, tracker).tickets.map((t) => t.status);
+  assert.deepEqual(statuses({ kind: 'jira', transitions: { prOpened: 'In Review', merged: 'Acceptance' } }), ['done', 'in-progress', 'in-progress', 'todo']);
+  assert.deepEqual(statuses({ kind: 'jira', transitions: { prOpened: 'In Review', merged: ' in uat ' } }), ['in-progress', 'in-progress', 'done', 'todo'], 'the configured status, by name');
+  assert.deepEqual(statuses({ kind: 'jira', transitions: { prOpened: 'In Review', merged: null } }), ['done', 'in-progress', 'in-progress', 'todo'], 'the transition is off: the default name still counts');
+  assert.deepEqual(statuses(undefined), ['done', 'in-progress', 'in-progress', 'todo']);
+  // The chart: DAZ-1 is not drawn and no longer holds DAZ-4 back.
+  const graph = buildGraph(jiraTicketData(issues, { kind: 'jira', transitions: { merged: 'Acceptance' } }));
+  assert.deepEqual(graph.tickets.map((t) => [t.key, t.ready]), [['DAZ-2', false], ['DAZ-3', false], ['DAZ-4', true]]);
 });
 
 test('jira read: the search requests', () => {
