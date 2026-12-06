@@ -125,8 +125,9 @@ One worktree per ticket, each with its own Docker stack (own compose project, ho
 | `none` | nothing | nothing | — |
 
 - `hassan-devkit tracker:transition <TICKET> <prOpened|merged>` — report a PR event for a ticket (a key, or a branch name starting with it). The jira adapter moves the ticket to the status `tracker.transitions` names for the event, looked up by target status name among the ticket's available transitions; a ticket already in or past that status is left alone, and a key set to `null` turns the transition off. Run it with `prOpened` after opening the PR (the `open-pr` skill does); `worktree:prune` reports `merged` itself for the ticket of every worktree it removes.
+- `hassan-devkit tracker:catch-up [--dry-run]` — report the merges nobody reported. `worktree:prune` only moves the ticket of a worktree it removes, so a ticket stays in `In Progress` or `In Review` when its worktree was removed by hand, lives on another machine or never existed. The command reads every ticket of the project whose status category is "in progress" and whose status is not the `tracker.transitions.merged` one (epics and sub-tasks are left out), and the PRs of the base repository (`upstream`, else `origin`) in one `gh pr list`, grouped by the ticket key their head branch starts with. A ticket with at least one merged PR and no open one moves the way `tracker:transition <TICKET> merged` moves it, unless its status changed after the newest of those PRs merged (read from the issue's changelog): that ticket was sent back, and it is left. One line per started ticket says what happened: `catch-up: DAZ-12: 'In Review' → Acceptance (PR #41 merged)`, or `… — left in '<status>'` with the reason (`PR #<n> open`, `no PR`, `PR closed without merge`, `its status changed after PR #<n> merged`); a ticket whose PR is merged and that could not be moved is a `note:`. `--dry-run` applies the rule and moves nothing (whether the workflow offers the transition only shows in a real run). Nothing to do with the `github` and `none` trackers and when `tracker.transitions.merged` is `null`. The `ticket-graph` skill runs it before it charts.
 
-All best effort: a missing token or unreachable tracker prints a `note:` and never blocks the worktree or fails the command (in `tracker:transition`, an unknown event name is a usage error and exits 1). `init` renders `docs/agents/issue-tracker.md`, `triage-labels.md` and `domain.md` from this config for the engineering skills.
+All best effort: a missing token or unreachable tracker prints a `note:` and never blocks the worktree or fails the command (in `tracker:transition`, an unknown event name is a usage error and exits 1; `tracker:catch-up` always exits 0). `init` renders `docs/agents/issue-tracker.md`, `triage-labels.md` and `domain.md` from this config for the engineering skills.
 
 ### Ticket dependency chart (`tickets:graph`)
 
@@ -148,12 +149,13 @@ Credentials are those of the adapters above. Unlike the `worktree:create` hook t
 
 **Unlinked dependencies (the `ticket-graph` skill).** The chart shows the dependencies the tracker holds as links; one that is only stated in a ticket description is missing from it, and the ticket it blocks can look ready. The house skill `ticket-graph` covers that gap. Asking Claude for the ticket graph, what blocks what or what to start next triggers it (or type `/ticket-graph`):
 
-1. It runs `tickets:graph`, with `--epic` when you named one, and shows the chart.
-2. It reads the descriptions of the tickets on the chart and looks for dependencies that have no link. One that is already linked, that the chart implies through a path of arrows, or that has a done ticket at either end is left out.
-3. It shows the chart again with those as dashed edges and lists each with the sentence it came from.
-4. It asks which ones to record. The confirmed ones become the links the command reads — a `Blocks` link in Jira, a `Blocked by #<n>` line appended to the GitHub issue body — and the command runs again, which shows whether each write landed.
+1. It runs `tracker:catch-up`, so that a started ticket whose PR is merged is in the merged status before the chart is read: the chart of that same run no longer draws it and shows what it blocked as ready. It reports the tickets it moved and the ones it left, with the reason. This move is not asked first, as in `worktree:prune`, and `--epic` does not narrow it. It is best effort: when a ticket could not be moved the chart is still drawn, and the skill names the tickets it shows as started although their PR is merged.
+2. It runs `tickets:graph`, with `--epic` when you named one, and shows the chart. When a ticket it just moved is still on the chart (Jira's search can lag a write by a few seconds), it runs the command again.
+3. It reads the descriptions of the tickets on the chart and looks for dependencies that have no link. One that is already linked, that the chart implies through a path of arrows, or that has a done ticket at either end is left out.
+4. It shows the chart again with those as dashed edges and lists each with the sentence it came from.
+5. It asks which ones to record. The confirmed ones become the links the command reads — a `Blocks` link in Jira, a `Blocked by #<n>` line appended to the GitHub issue body — and the command runs again, which shows whether each write landed.
 
-Nothing is written to the tracker before that answer, and only the dependencies you picked are recorded.
+No dependency is written to the tracker before that answer, and only the ones you picked are recorded.
 
 ### Pre-commit chain
 

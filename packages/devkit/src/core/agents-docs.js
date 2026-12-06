@@ -43,7 +43,8 @@ function jiraDoc({ project, baseUrl, transitions }) {
   const merged = transitions.merged
     ? `**PR merged** → \`${transitions.merged}\`: \`hassan-devkit worktree:prune\` (run by every \`worktree:create\`) does it for
     the ticket of each worktree it removes; for a ticket without a worktree, run
-    \`hassan-devkit tracker:transition ${k} merged\`.`
+    \`hassan-devkit tracker:transition ${k} merged\`. \`hassan-devkit tracker:catch-up\` moves every started
+    ticket whose PR is merged in one go (the \`ticket-graph\` skill runs it before it charts).`
     : `**PR merged**: ${off('merged')}`;
   return `# Issue tracker: Jira (${project})
 
