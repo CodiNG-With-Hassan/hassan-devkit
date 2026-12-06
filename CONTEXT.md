@@ -6,6 +6,11 @@ glossary holds the terms the devkit's own design uses.
 
 ## Language
 
+**Catch-up**:
+Moving every started ticket whose PR is merged to the status a merged PR moves it to, for the
+merges nobody reported to the tracker. A ticket whose status changed after the merge is left.
+_Avoid_: sync, reconcile, backfill
+
 **Critical path**:
 The longest chain of tickets on the ticket dependency chart in which each one blocks the next.
 _Avoid_: longest path, main chain, bottleneck
