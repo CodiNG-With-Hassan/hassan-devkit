@@ -90,13 +90,26 @@ test('the shipped Claude content names no project', () => {
   for (const step of ['hassan-devkit config:show --json', 'kind: "api"', 'kind: "spa"', 'src/errors/', 'ERROR_CODES', 'ERROR_CODE_PARAMS', 'THIS worktree', 'testCases.languages', 'check-translations', 'Stop and report', 'Do not commit']) {
     assert.ok(errorCode.includes(step), `add-error-code lacks "${step}"`);
   }
-  // ticket-graph reads and proposes freely; the tracker is written only after the user's answer.
+  // ticket-graph reads and proposes freely; a dependency is written only after the user's answer.
   const graph = readFileSync(join(pkgRoot, 'claude/skills/ticket-graph/SKILL.md'), 'utf8');
   // It reads done the way the chart does, and redraws the chart without touching its colours.
-  for (const step of ['hassan-devkit tickets:graph', '--epic <KEY>', 'docs/agents/issue-tracker.md', '`tracker.transitions.merged`', '-.->', 'Above the last `end` line', 'class ABC_7 noepic', 'word for word', 'Ask which ones to record', 'consent for exactly the links it names', 'Blocked by #<blocker>', '"type": { "name": "Blocks" }', 're-run the command of step 1']) {
+  for (const step of ['hassan-devkit tickets:graph', '--epic <KEY>', 'docs/agents/issue-tracker.md', '`tracker.transitions.merged`', '-.->', 'Above the last `end` line', 'class ABC_7 noepic', 'word for word', 'Ask which ones to record', 'consent for exactly the links it names', 'Blocked by #<blocker>', '"type": { "name": "Blocks" }', 're-run the command of step 2']) {
     assert.ok(graph.includes(step), `ticket-graph lacks "${step}"`);
   }
-  assert.ok(graph.indexOf('Ask which ones to record') < graph.indexOf('gh issue edit'), 'the question comes before the first tracker write');
+  assert.ok(graph.indexOf('Ask which ones to record') < graph.indexOf('gh issue edit'), 'the question comes before the first write of a dependency');
+  // The catch-up is step 1: the chart is built from the statuses as they are after the move, never the other way round.
+  const chartAt = graph.indexOf('## 2. Chart');
+  const catchUpStep = graph.slice(graph.indexOf('## 1.'), chartAt).replace(/\s+/g, ' ');
+  assert.ok(chartAt > 0 && !graph.slice(0, chartAt).includes('hassan-devkit tickets:graph`, with'), 'the chart command runs in step 2, after the catch-up');
+  for (const rule of ['hassan-devkit tracker:catch-up', 'before anything reads the tracker', 'without asking', '`--epic` does not narrow', 'one line per ticket it moved', 'sent back', 'go on to step 2']) {
+    assert.ok(catchUpStep.includes(rule), `the catch-up step of ticket-graph lacks "${rule}"`);
+  }
+  // The chart is checked against the catch-up: a moved ticket is off it, an unmoved one is named.
+  const chartStep = graph.slice(chartAt, graph.indexOf('## 3.')).replace(/\s+/g, ' ');
+  for (const rule of ['A ticket step 1 moved is still a card', 'Run the command again', 'still draws as started although its PR is merged', 'may draw merged work as started']) {
+    assert.ok(chartStep.includes(rule), `the chart step of ticket-graph lacks "${rule}"`);
+  }
+  assert.doesNotMatch(graph, /written in step \d only/, 'the opening paragraph names both writes');
   // sync-theme is generic like add-error-code: the link comes from the config, every path from the workspace, every value from the design system.
   const syncTheme = readFileSync(join(pkgRoot, 'claude/skills/sync-theme/SKILL.md'), 'utf8');
   assert.doesNotMatch(syncTheme, /\b(apps|libs|packages)\/[\w<]/, 'a fixed workspace path names a project layout');

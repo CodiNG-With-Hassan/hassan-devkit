@@ -1,5 +1,6 @@
 import { requireConfig, TRANSITION_EVENTS } from '../core/config.js';
 import { ticketKeyFromBranch, ticketPattern } from '../core/derive.js';
+import { catchUp } from '../core/tracker/catch-up.js';
 import { transitionTicket } from '../core/tracker/index.js';
 import { exitOnFailure } from '../util/run.js';
 
@@ -25,6 +26,13 @@ export async function cmdTransition({ tracker, ticket, event, log = console.log,
 }
 
 export function registerTracker(cli) {
+  // `tracker:catch-up` is core/tracker/catch-up.js as it is: the rule, its lines and its
+  // best effort (a tracker or a PR listing that cannot be read is a `note:` and exit 0).
+  cli
+    .command('tracker:catch-up', 'Move every started ticket whose PR is merged to its tracker.transitions.merged status (a ticket whose status changed after the merge is left); best effort, a no-op unless the tracker is jira')
+    .option('--dry-run', 'Only report what would be moved')
+    .action((opts) => exitOnFailure(Promise.resolve().then(() => catchUp({ tracker: requireConfig().config.tracker, dryRun: Boolean(opts.dryRun) }))));
+
   cli
     .command('tracker:transition <ticket> <event>', `Move a ticket to its tracker.transitions status for a PR event (${TRANSITION_EVENTS.join(' | ')}); best effort, a no-op unless the tracker is jira`)
     .action((ticket, event) => exitOnFailure(Promise.resolve().then(() => cmdTransition({ tracker: requireConfig().config.tracker, ticket, event }))));

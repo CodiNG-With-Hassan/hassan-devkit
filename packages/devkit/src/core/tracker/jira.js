@@ -10,6 +10,8 @@ import { parseEnv } from '../env-block.js';
  * to `In Progress`. After that the ticket follows its PR: `transitionTicket` moves it to
  * the status `tracker.transitions` names for the event (`prOpened`, `merged`), unless it
  * is already there or further. Best effort throughout — every failure is a `note:`.
+ * `tracker:catch-up` (./catch-up.js) reports the merges nobody reported: its two reads,
+ * `readStartedTickets` and `statusChangedAt`, are here.
  *
  * Credentials: `JIRA_EMAIL`, `JIRA_API_TOKEN` and optionally `JIRA_URL` (or `JIRA_BASE_URL`)
  * from the environment, else from `~/.config/jira/env` (KEY=value lines).
@@ -64,6 +66,13 @@ export function loadJiraCredentials(tracker) {
 
 const isComplete = (creds) => Boolean(creds.email && creds.token && creds.baseUrl);
 
+/** The credentials for a read that cannot go on without them. */
+function requireJiraCredentials(tracker) {
+  const creds = loadJiraCredentials(tracker);
+  if (!isComplete(creds)) throw new Error(`Jira credentials unavailable — ${CREDENTIALS_HINT}`);
+  return creds;
+}
+
 async function api(creds, method, path, body) {
   const res = await fetch(`${creds.baseUrl}/rest/api/3${path}`, {
     method,
@@ -90,9 +99,16 @@ export const jiraOpenJql = (project) => `project = "${project}" AND statusCatego
 /** Pure: the issues with these keys, whatever their project or status. */
 export const jiraKeysJql = (keys) => `key in (${keys.map((k) => `"${k}"`).join(', ')})`;
 
+/**
+ * Pure: every issue of the project in a started status. By category, so a project's custom
+ * statuses need no mapping; the status a merged PR moves a ticket to is in that category too
+ * and is taken out after the read (`jiraStartedTickets`).
+ */
+export const jiraStartedJql = (project) => `project = "${project}" AND statusCategory = "In Progress" ORDER BY key ASC`;
+
 /** Pure: one page of `POST /search/jql`; the token of the previous page asks for the next. */
-export function jiraSearchBody(jql, nextPageToken) {
-  return { jql, fields: SEARCH_FIELDS, maxResults: SEARCH_PAGE_SIZE, ...(nextPageToken ? { nextPageToken } : {}) };
+export function jiraSearchBody(jql, nextPageToken, fields = SEARCH_FIELDS) {
+  return { jql, fields, maxResults: SEARCH_PAGE_SIZE, ...(nextPageToken ? { nextPageToken } : {}) };
 }
 
 /** Issue type level: 1 and up is an epic (or above), 0 a ticket, -1 a sub-task. */
@@ -158,12 +174,47 @@ export function jiraTicketData(issues, tracker) {
   return { tickets, epics: [...epics.values()], edges: [...edges.values()] };
 }
 
+/**
+ * Pure: the started issues as the catch-up's tickets, `{ key, status }` — the tickets that are
+ * not yet in the status a merged PR moves them to. Epics and sub-tasks are left out, as on the
+ * chart the catch-up is for.
+ */
+export function jiraStartedTickets(issues, tracker) {
+  const merged = mergedStatus(tracker);
+  return issues
+    .filter((issue) => hierarchyLevel(issue) === 0 && !sameStatus(issue.fields?.status?.name, merged))
+    .map((issue) => ({ key: issue.key, status: issue.fields.status.name }));
+}
+
+const changesStatus = (history) => (history.items ?? []).some((item) => (item.fieldId ?? item.field) === 'status');
+
+/**
+ * Pure: when the status of an issue last changed, in epoch milliseconds, out of the entries of
+ * `GET /issue/<key>/changelog`; `null` for an issue whose status never changed. A status
+ * change without a readable time throws: the answer would be a guess.
+ */
+export function jiraLastStatusChange(histories) {
+  const times = histories.filter(changesStatus).map((history) => Date.parse(history.created));
+  if (times.some(Number.isNaN)) throw new Error('a status change in the changelog has no readable time');
+  return times.length ? Math.max(...times) : null;
+}
+
+/**
+ * Pure: whether the changelog has entries after the `read` ones, given the page just read.
+ * The pages come oldest first, so stopping early would drop the newest status change: only
+ * an empty page, `isLast` or a reached `total` ends the read.
+ */
+export function jiraChangelogContinues(page, read) {
+  if (!page?.values?.length || page.isLast === true) return false;
+  return typeof page.total !== 'number' || read < page.total;
+}
+
 /** Every issue a JQL query matches, page by page. */
-async function search(creds, jql) {
+async function search(creds, jql, fields) {
   const issues = [];
   let token = null;
   do {
-    const page = (await api(creds, 'POST', '/search/jql', jiraSearchBody(jql, token))) ?? {};
+    const page = (await api(creds, 'POST', '/search/jql', jiraSearchBody(jql, token, fields))) ?? {};
     issues.push(...(page.issues ?? []));
     token = page.nextPageToken ?? null;
   } while (token);
@@ -179,10 +230,7 @@ export const jiraAdapter = {
    * the JQL: a query that names a status the Jira site does not have is an error.
    */
   async readTickets({ tracker, note }) {
-    const creds = loadJiraCredentials(tracker);
-    if (!isComplete(creds)) {
-      throw new Error(`Jira credentials unavailable — ${CREDENTIALS_HINT}`);
-    }
+    const creds = requireJiraCredentials(tracker);
     const open = await search(creds, jiraOpenJql(tracker.project));
     const missing = jiraMissingReferences(open);
     const fetched = [];
@@ -194,6 +242,24 @@ export const jiraAdapter = {
       }
     }
     return jiraTicketData(jiraWithBlockers(open, fetched), tracker);
+  },
+
+  /** The tickets of the project in a started status that is not the merged one. */
+  async readStartedTickets({ tracker }) {
+    const creds = requireJiraCredentials(tracker);
+    return jiraStartedTickets(await search(creds, jiraStartedJql(tracker.project), ['status', 'issuetype']), tracker);
+  },
+
+  /** When the status of `key` last changed: its whole changelog, page by page. */
+  async statusChangedAt({ key, tracker }) {
+    const creds = requireJiraCredentials(tracker);
+    const histories = [];
+    let page = null;
+    do {
+      page = (await api(creds, 'GET', `/issue/${key}/changelog?startAt=${histories.length}&maxResults=${SEARCH_PAGE_SIZE}`)) ?? {};
+      histories.push(...(page.values ?? []));
+    } while (jiraChangelogContinues(page, histories.length));
+    return jiraLastStatusChange(histories);
   },
 
   async startTicket({ key, tracker, log, note }) {
@@ -243,17 +309,18 @@ export const jiraAdapter = {
     }
   },
 
+  /** Resolves to whether the ticket moved. */
   async transitionTicket({ key, event, tracker, log, note }) {
     const target = tracker.transitions?.[event] ?? null;
     if (!target) {
       log(`Jira: the '${event}' transition is off — leaving ${key} alone`);
-      return;
+      return false;
     }
     const byHand = `move ${key} to ${target} yourself`;
     const creds = loadJiraCredentials(tracker);
     if (!isComplete(creds)) {
       note(`Jira credentials unavailable (${CREDENTIALS_HINT}) — ${byHand}`);
-      return;
+      return false;
     }
     let status = null;
     try {
@@ -261,29 +328,31 @@ export const jiraAdapter = {
       status = { name: current?.name ?? null, category: current?.statusCategory?.key ?? null };
     } catch (e) {
       note(`reading the status of ${key} failed (${e.message}) — ${byHand}`);
-      return;
+      return false;
     }
     const standing = ticketStanding({ event, targets: tracker.transitions, status });
     if (standing !== 'before') {
       log(`Jira: ${key} is ${standing === 'at' ? `already '${status.name}'` : `'${status.name}', past ${target}`} — leaving its status alone`);
-      return;
+      return false;
     }
     let transition = null;
     try {
       transition = pickTransition(await api(creds, 'GET', `/issue/${key}/transitions`), target);
     } catch (e) {
       note(`reading the transitions of ${key} failed (${e.message}) — ${byHand}`);
-      return;
+      return false;
     }
     if (!transition) {
       note(`${key} has no transition from '${status.name}' to ${target} — ${byHand}`);
-      return;
+      return false;
     }
     try {
       await api(creds, 'POST', `/issue/${key}/transitions`, { transition: { id: transition.id } });
       log(`Jira: ${key} → ${target}`);
+      return true;
     } catch (e) {
       note(`transitioning ${key} failed (${e.message}) — ${byHand}`);
+      return false;
     }
   },
 };

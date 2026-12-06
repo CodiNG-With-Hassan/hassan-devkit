@@ -194,6 +194,46 @@ late `prOpened` pull a ticket back out of `Acceptance`. Jira does not expose the
 workflow's statuses, so any other status counts as before the target. A wrong event name is a
 usage error (exit 1); every tracker failure is a `note:` and exit 0.
 
+`tracker:catch-up [--dry-run]` (GH-80) reports the merges nobody reported. `worktree:prune`
+moves the ticket of a worktree it removes, so the worktree has to exist on the machine that
+runs it: a ticket is left in `In Progress` or `In Review` when its worktree was removed by
+hand or lives on another machine, when the branch was made without `worktree:create`, when
+prune kept the worktree for stray changes, or when the Jira call failed. The rule is pure
+(`core/tracker/catch-up.js`); the jira adapter adds two reads.
+
+- **Which tickets** (`readStartedTickets`): `POST /search/jql` for the issues of the project
+  in the "in progress" status category, minus the ones in the `merged` status, by name after
+  the read (as in `tickets:graph`), and minus epics and sub-tasks, which the chart does not
+  draw.
+- **Which PRs**: one `gh pr list --state all` on the base repository (`upstream`, else
+  `origin`), grouped by the ticket key the head branch starts with (`ticketKeyFromBranch`).
+  One listing, not one call per ticket. It reads the newest 1000 PRs and says so when it hits
+  that limit.
+- **When to move**: at least one PR of the ticket is merged and none is open, the reading
+  `worktree:prune` has of a branch (`pruneDecision`). The move itself is `transitionTicket`
+  with `merged`, so `ticketStanding` and the lookup of the transition by target status apply.
+- **Sent back**: a ticket that acceptance sent back to `In Progress` has a merged PR and no
+  open one, and the rule above would move it to `Acceptance` again on every run. So a ticket
+  moves only when its newest merged PR merged after its last status change
+  (`statusChangedAt`: `GET /issue/<key>/changelog`, read only for a ticket with a merged PR
+  and no open one). `statuscategorychangedate` cannot answer this: `Acceptance` and
+  `In Progress` share a status category. The guard is the careful one: any status change
+  after the merge leaves the ticket, also one that was not a send-back, and a changelog that
+  cannot be read, or holds a status change without a readable time, leaves it with a
+  `note:`. A wrongly left ticket is one hand move; a wrongly moved one undoes somebody's
+  decision. The changelog comes oldest first, so it is read to its end: an empty page,
+  `isLast` or a reached `total`.
+- **Output**: one line per started ticket, moved or left with the reason (PR open, no PR, PR
+  closed without merge, status changed after the merge); a ticket whose PR is merged and
+  that could not be moved is a `note:`. `transitionTicket` resolves to whether the ticket
+  moved, so the command can tell.
+- **Skipped** for `github` and `none` (GitHub has no status field, and a merged PR closes its
+  issue through `Closes #<n>`) and when `tracker.transitions.merged` is `null`. Best effort
+  like every tracker write: a tracker or a PR listing that cannot be read is a `note:` and
+  exit 0.
+- **Tests** cover the rule, the grouping, the lines and the Jira payload mappings with a fake
+  adapter and an injected PR listing; none calls Jira or `gh`.
+
 The adapter also produces `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`
 (see Claude layer) so the mattpocock skills find the right endpoints and label vocabulary.
 
@@ -278,13 +318,21 @@ returns tickets (key, title, status category, epic), epics (key, title) and bloc
 
 The command sees links only. An **unlinked dependency**, one that a ticket description states
 and no link records, is found by reading prose, which is a judgment: that part is the house
-skill `ticket-graph` (GH-55), not adapter code. The skill runs the command, reads the
+skill `ticket-graph` (GH-55), not adapter code. Its first step is `tracker:catch-up` (GH-80):
+the move runs before `tickets:graph` reads the tracker, so one run of the skill charts the
+statuses as they are after the move, and a ticket it moved is out of that chart with what it
+blocked shown as ready. The move is not asked first, as in `worktree:prune`, and `--epic`
+narrows the chart, not the move. The skill reports the tickets moved and the ones left with
+the reason, and names the tickets the chart still draws as started although their PR is
+merged. A moved ticket that is still on the chart is the search lagging the write
+(`POST /search/jql` is not read-after-write consistent): the skill runs the chart command
+again, which keeps the lag out of the adapter. The skill then reads the
 descriptions of the tickets on the chart, redraws the chart with the unlinked dependencies as
 dashed edges and lists each with the sentence it came from. A dependency is not proposed when
 the tracker already links it, when the chart implies it through a path of arrows (the
 reduction would drop that edge anyway), or when a done ticket, an epic or a sub-task sits at
-either end. The skill then asks which ones to record; that answer is the only consent for a
-tracker write. A confirmed dependency becomes the link the adapter reads (jira: a `Blocks` link
+either end. The skill then asks which ones to record; that answer is the only consent for
+writing a dependency. A confirmed dependency becomes the link the adapter reads (jira: a `Blocks` link
 with the blocker as inward issue; github: a `Blocked by #<n>` line appended to the issue body),
 and the command runs again, which also verifies the write: the dependency comes back as a solid
 arrow or a path of arrows, and one the chart's scope leaves out is read back from
