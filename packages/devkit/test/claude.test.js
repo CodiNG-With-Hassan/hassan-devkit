@@ -132,6 +132,26 @@ test('the shipped Claude content names no project', () => {
   assert.doesNotMatch(setup, /git (commit|push)\b/, 'the commits and the push belong to /open-pr');
 });
 
+test('the standards hold two rule sets and say which one applies when', () => {
+  const standards = readFileSync(join(pkgRoot, 'claude/standards.md'), 'utf8');
+  const section = (title) => {
+    const at = standards.indexOf(`\n## ${title}\n`);
+    assert.ok(at > 0, `standards.md lacks the section "${title}"`);
+    const next = standards.indexOf('\n## ', at + 1);
+    return standards.slice(at, next === -1 ? undefined : next).replace(/\s+/g, ' ');
+  };
+  const which = section("Two rule sets: a person's session and a runner session");
+  for (const rule of ['This is the default', 'only when both of these hold', '`hassan-devkit.tracker.kind`', 'is `trellisly`', '`printenv TRELLISLY_HEADLESS_SESSION` prints `1`', 'never set it yourself', 'Nothing else makes a runner session']) {
+    assert.ok(which.includes(rule), `the choice between the rule sets lacks "${rule}"`);
+  }
+  assert.ok(standards.indexOf('## Two rule sets') < standards.indexOf('## Docker'), 'the choice comes before the first rule');
+  const runner = section('Runner sessions');
+  for (const rule of ['Commit without being asked', 'nor before a question that ends the session', 'hassan-devkit commits:show', 'do before you finish', 'Never push and never open or change a pull request', 'Create no worktree', '`hassan-devkit worktree:*`', 'Never open the question dialog', 'the tool the runner gives you']) {
+    assert.ok(runner.includes(rule), `the runner rules lack "${rule}"`);
+  }
+  assert.match(section('Committing and pushing'), /Never commit or push unless the user explicitly asks/, 'the rules for a person stand');
+});
+
 test('houseSkills: the skills shipped by the package, with frontmatter naming their folder', () => {
   const skills = houseSkills();
   assert.deepEqual(skills.map((s) => s.name), ['add-error-code', 'implement-ticket', 'merge-upstream', 'open-pr', 'project-setup', 'sync-theme', 'ticket-graph']);

@@ -131,8 +131,10 @@ test('tracker:catch-up is skipped for a tracker without a status, and when the m
   registerTracker('github', githubAdapter);
   const github = await run({ kind: 'github', prefix: 'GH' }, [], never);
   const none = await run({ kind: 'none' }, [], never);
+  const trellisly = await run({ kind: 'trellisly' }, [], never);
+  assert.deepEqual(trellisly.out, ['catch-up: tracker "trellisly" has no status to move — nothing to catch up']);
   const off = await run({ ...jira, transitions: { prOpened: 'In Review', merged: null } }, [], never);
-  assert.deepEqual([github.result, none.result, off.result], [null, null, null]);
+  assert.deepEqual([github.result, none.result, trellisly.result, off.result], [null, null, null, null]);
   assert.deepEqual(github.out, ['catch-up: tracker "github" has no status to move — nothing to catch up']);
   assert.deepEqual(none.out, ['catch-up: tracker "none" has no status to move — nothing to catch up']);
   assert.deepEqual(off.out, ["catch-up: the 'merged' transition is off — nothing to catch up"]);

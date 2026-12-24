@@ -23,7 +23,7 @@ export function commitScopes(projects, extraScopes = []) {
   return [...new Set([...projects.map((p) => p.name), ...extraScopes])].sort();
 }
 
-/** The token ticket keys start with: the Jira project, the GitHub prefix; `null` without a tracker. */
+/** The token ticket keys start with: the Jira project, the GitHub prefix; `null` for `trellisly` and `none`, whose tickets have no key. */
 export function ticketToken(tracker) {
   if (tracker?.kind === 'jira') return tracker.project;
   if (tracker?.kind === 'github') return tracker.prefix;
@@ -55,7 +55,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The commit-subject regex CI and the commit-writer agent share:
- *   `^<TICKET> (<types>)\((<scopes>)\): [a-z]`   (ticket part omitted for tracker `none`)
+ *   `^<TICKET> (<types>)\((<scopes>)\): [a-z]`   (ticket part omitted for the trackers `trellisly` and `none`)
  */
 export function commitSubjectPattern({ tracker, commits }, scopes) {
   const ticket = ticketPattern(tracker);

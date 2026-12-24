@@ -15,7 +15,7 @@ import { exitOnFailure } from '../util/run.js';
 export async function cmdTransition({ tracker, ticket, event, log = console.log, note = (m) => console.error(`note: ${m}`) }) {
   if (!TRANSITION_EVENTS.includes(event)) throw new Error(`usage: hassan-devkit tracker:transition <TICKET> <${TRANSITION_EVENTS.join('|')}>`);
   const pattern = ticketPattern(tracker);
-  if (!pattern) return null; // tracker `none`: there are no tickets
+  if (!pattern) return null; // trackers `trellisly` and `none`: a ticket has no key to name it by
   const key = ticketKeyFromBranch(ticket, tracker);
   if (!key) {
     note(`"${ticket}" does not start with a ticket key (${pattern}) — nothing moved`);

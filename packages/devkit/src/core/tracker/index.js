@@ -14,21 +14,24 @@ import { jiraAdapter } from './jira.js';
  * readTickets?({ tracker, cwd, note }),
  * readStartedTickets?({ tracker }), statusChangedAt?({ key, tracker }) }`. `transitionTicket`
  * is optional: a tracker without a status to move (`github`, `none` — an open PR stays the
- * progress signal there) leaves it out. It resolves to `true` when it moved the ticket. The
- * same trackers leave out the two reads behind `tracker:catch-up` (./catch-up.js):
+ * progress signal there — and `trellisly`, which follows the PR itself) leaves it out. It
+ * resolves to `true` when it moved the ticket. The same trackers leave out the two reads behind
+ * `tracker:catch-up` (./catch-up.js):
  * `readStartedTickets` resolves to `[{ key, status }]`, the tickets in a started status that
  * is not the one a merged PR moves a ticket to, and `statusChangedAt` to the time of a
  * ticket's last status change in epoch milliseconds (`null`: it never changed). Both throw
  * when the tracker cannot be read; the catch-up turns that into a `note:`. `readTickets` is
  * the read operation behind `tickets:graph`: it resolves to `{ tickets, epics, edges }`
  * (shapes in ../tickets/graph.js) — every ticket that is not done plus the tickets blocking
- * them, whose status decides what is ready (the chart draws no done ticket); `none` leaves it
- * out. It is the one operation that is not best effort: without the tracker there is no
- * chart, so a failure is the command's failure.
+ * them, whose status decides what is ready (the chart draws no done ticket); `trellisly` and
+ * `none` leave it out. It is the one operation that is not best effort: without the tracker
+ * there is no chart, so a failure is the command's failure.
  */
 
 const adapters = {
   none: { startTicket: async () => {} },
+  // No client for Trellisly's API yet: a person claims and submits through its MCP server.
+  trellisly: { startTicket: async () => {} },
   jira: jiraAdapter,
   github: githubAdapter,
 };

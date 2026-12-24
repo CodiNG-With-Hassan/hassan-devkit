@@ -27,8 +27,8 @@ whose failure does not stop the skill. Never get past a step by going around it
   and say that ticket work lives in a worktree (`hassan-devkit worktree:create
   <TICKET>-<Short-Title>`). Nothing is merged, committed or pushed.
 - Ticket: the key the branch name starts with (`<TICKET>-<Short-Title>`; `hassan-devkit
-  commits:show` prints its pattern). With the tracker `none` there is no ticket: the title and
-  the body in step 5 then carry none.
+  commits:show` prints its pattern). When it prints `none` (trackers `trellisly` and `none`) the
+  branch carries no ticket: the title and the body in step 5 then carry none.
 
 ## 1. Bring `main` in
 
@@ -103,7 +103,8 @@ hassan-devkit tracker:transition <TICKET> prOpened
 
 Run it whether the PR was created or updated; the branch name works as `<TICKET>`. The command
 is best effort by design: it exits 0, and a `note:` means the tracker moved nothing. Pass the
-note on in step 8; it is not a failure. Skip this step with the tracker `none`.
+note on in step 8; it is not a failure. Skip this step with the trackers `trellisly`
+and `none`.
 
 ## 7. Stop the stack
 

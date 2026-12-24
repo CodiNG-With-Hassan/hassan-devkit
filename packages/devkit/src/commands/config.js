@@ -89,12 +89,13 @@ function checkConfig() {
 
 function showCommits({ json }) {
   const loaded = requireConfig();
+  const { kind } = loaded.config.tracker;
   const { commits } = deriveAll(loaded, { compose: false });
   if (json) {
     console.log(JSON.stringify(commits, null, 2));
     return;
   }
-  console.log(`ticket   ${commits.ticketPattern ? `${commits.ticketPattern}  (e.g. "${commits.ticketPattern.replace('[0-9]+', '42')} feat(scope): …")` : 'none (tracker.kind = none)'}`);
+  console.log(`ticket   ${commits.ticketPattern ? `${commits.ticketPattern}  (e.g. "${commits.ticketPattern.replace('[0-9]+', '42')} feat(scope): …")` : `none (tracker.kind = ${kind})`}`);
   console.log(`types    ${commits.types.join(' | ')}`);
   console.log(`scopes   ${commits.scopes.join(' | ')}`);
   console.log(`pattern  ${commits.subjectPattern}`);

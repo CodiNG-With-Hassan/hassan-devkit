@@ -25,8 +25,9 @@ import { sanitizeName } from './derive.js';
  *     "tracker": { "kind": "jira", "project": "DAZ", "baseUrl": "https://x.atlassian.net",
  *                  "transitions": { "prOpened": "In Review", "merged": "Acceptance" } }  // target status per event; null = off
  *              | { "kind": "github", "prefix": "GH" }
+ *              | { "kind": "trellisly" }                    // tickets in Trellisly; its runners' sessions get their own house rules
  *              | { "kind": "none" },
- *     "commits": { "types": [...], "extraScopes": [...], "requireSigned": true,
+ *     "commits": { "types": [...], "extraScopes": [...], "requireSigned": true,   // false by default under "trellisly"
  *                  "exemptAuthors": ["renovate[bot]"], "docsUrl": "https://..." },
  *     "ci": { "nodeVersion": "24", "baseBranch": "main",
  *             "checks": [{ "name": "translations", "paths": ["^libs/i18n/"], "run": "pnpm ..." }],
@@ -51,7 +52,7 @@ export const DEFAULT_MAX_SLOT = 30;
 export const DEFAULT_GITHUB_PREFIX = 'GH';
 export const DEFAULT_NODE_VERSION = '24';
 export const DEFAULT_BASE_BRANCH = 'main';
-export const TRACKER_KINDS = ['jira', 'github', 'none'];
+export const TRACKER_KINDS = ['jira', 'github', 'trellisly', 'none'];
 /**
  * The ticket events after "work started", in lifecycle order, each with the status the
  * jira tracker moves the ticket to by default. The order matters: a ticket sitting in a
@@ -288,13 +289,14 @@ export function resolveConfig(raw = {}, { rootName }) {
       ? { kind: 'jira', project: tr.project, baseUrl: tr.baseUrl ?? null, transitions: { ...DEFAULT_TRANSITIONS, ...(tr.transitions ?? {}) } }
       : tr.kind === 'github'
         ? { kind: 'github', prefix: tr.prefix ?? DEFAULT_GITHUB_PREFIX }
-        : { kind: 'none' };
+        : { kind: tr.kind };
 
   const cm = raw.commits ?? {};
   const commits = {
     types: [...(cm.types ?? DEFAULT_COMMIT_TYPES)],
     extraScopes: [...(cm.extraScopes ?? DEFAULT_EXTRA_SCOPES)],
-    requireSigned: cm.requireSigned ?? true,
+    // A runner's commits reach GitHub through a GitHub App's token, which leaves them unverified.
+    requireSigned: cm.requireSigned ?? tracker.kind !== 'trellisly',
     exemptAuthors: [...(cm.exemptAuthors ?? DEFAULT_EXEMPT_AUTHORS)],
     docsUrl: cm.docsUrl ?? null,
   };

@@ -5,6 +5,7 @@ import { checkCommits, fromGithubCommits } from '../src/core/ci/commit-standards
 import { renderWorkflow } from '../src/core/ci/workflow.js';
 import { isScaffoldedWorkflow, workflowDrift } from '../src/commands/ci.js';
 import { resolveConfig } from '../src/core/config.js';
+import { commitSubjectPattern } from '../src/core/derive.js';
 
 const PATTERN = '^DAZ-[0-9]+ (feat|fix|chore)\\((api|web-admin|workspace)\\): [a-z]';
 
@@ -24,6 +25,15 @@ test('checkCommits: merges skipped, pattern and signing enforced per commit', ()
   assert.match(failed[1].problems[0], /not Verified/);
   const relaxed = checkCommits([{ sha: 'ddddddd4', subject: 'DAZ-1 fix(api): unsigned', verified: false, parents: 1 }], { pattern: PATTERN, requireSigned: false });
   assert.equal(relaxed.failed.length, 0);
+});
+
+test('under the trellisly tracker unsigned commits without a ticket token pass, and the standard still holds', () => {
+  const config = resolveConfig({ tracker: { kind: 'trellisly' } }, { rootName: 'x' });
+  const pattern = commitSubjectPattern(config, ['api', 'workspace']);
+  assert.equal(pattern, '^(feat|fix|refactor|chore|docs|test|perf)\\((api|workspace)\\): [a-z]');
+  const commit = (subject) => ({ sha: 'aaaaaaa1', subject, verified: false, parents: 1 });
+  const { results } = checkCommits([commit('feat(api): add the claim routes'), commit('Add the claim routes')], { pattern, requireSigned: config.commits.requireSigned });
+  assert.deepEqual(results.map((r) => r.status), ['ok', 'fail']);
 });
 
 test('fromGithubCommits shapes the API payload', () => {
