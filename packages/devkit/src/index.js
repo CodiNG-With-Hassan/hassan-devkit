@@ -12,12 +12,14 @@ import { registerClaude } from './commands/claude.js';
 import { registerFormat } from './commands/format.js';
 import { registerTestCases } from './commands/test-cases.js';
 import { registerTickets } from './commands/tickets.js';
+import { registerProject } from './commands/project.js';
 
 export function run(argv) {
   const cli = cac('hassan-devkit');
 
   registerInit(cli);
   registerConfig(cli);
+  registerProject(cli);
   registerWorktree(cli);
   registerTracker(cli);
   registerCi(cli);

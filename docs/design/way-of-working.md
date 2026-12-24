@@ -489,9 +489,10 @@ contribution. Workbooks are written next to the data and stay gitignored.
 - **`project-setup`** (GH-60): starting a project repeated the same setup after "Use this
   template": rename everything, wire the tracker, write the glossary, apply the design system,
   configure the repository, open the setup PR. The skill takes a fresh clone to its
-  **setup PR** and adds no command, because every part is either a judgment (which occurrence
-  of `template` is the placeholder and which an Angular template, what the brief's terms mean)
-  or a skill that exists (`grill-with-docs`, `sync-theme`, `open-pr`).
+  **setup PR**. Its parts are judgments (what the brief's terms mean) and skills that exist
+  (`grill-with-docs`, `sync-theme`, `open-pr`). The rename was a judgment too, and nothing
+  proved it complete; since GH-83 it is `project:rename` and `project:check` (see "Template
+  rewrite").
   - **User-typed only.** It writes outside the working tree: a ticket in the tracker, a
     worktree, the repository's settings. Typing `/project-setup` is the ask for those. It is
     not an ask for commits: the skill ends by telling the user to type `/open-pr`, so the
@@ -515,7 +516,9 @@ contribution. Workbooks are written next to the data and stay gitignored.
     moves; inside the compose network every service keeps its standard port.
   - **Generated files.** The lockfile, the managed block of `.env.dist` and `docs/agents/*.md`
     (`init --only env,agents`), the API spec with its packages and the acceptance workbooks are
-    regenerated from the renamed sources, never edited.
+    regenerated from the renamed sources. `project:rename` writes the new names into them as
+    well (GH-83), so a clone without a running stack is complete and `project:check` covers
+    every file; the generators have the last word.
   - **Repository settings.** Merge commits as the only merge method, because a squash or a
     rebase rewrites the commits and drops their signatures and standard subjects, and delete
     branch on merge. Branch rules are left alone: private repositories on the free plan do not
@@ -595,7 +598,19 @@ any project's.
   Renovate preset, and one bilingual acceptance case per frontend.
 - **Placeholders**: the project name `template`, the ticket key `TPL` (GitHub tracker, so the
   template's own issues are `TPL-<n>`), the package `tpl-i18n` and the default host ports. A new
-  project renames them with the `project-setup` skill (GH-60).
+  project renames them with `hassan-devkit project:rename`, which the `project-setup` skill runs
+  (GH-60, GH-83).
+- **One list of placeholders** (GH-83): `core/placeholders.js` holds every placeholder with the
+  text around it and the files it occurs in. `project:rename` rewrites what the list finds and
+  `project:check` exits 1 while it finds anything, so a tool or a CI job can do the rename and
+  prove it. The list looks for exact texts, not for the word `template`, which Angular and the
+  devkit use too. The price is that a placeholder in a new kind of place has to be added to it.
+  - A repository counts as made from the template by its root `package.json`: the template's own
+    names, or its five port names together. The port names survive a rename, so a place missed
+    by hand is still found; a project that only shares some ports is left alone.
+  - The derived ports follow from the slug alone, so the same name gives the same result on every
+    machine. Keeping clear of the neighbouring projects stays with the skill, which passes
+    `--ports`.
 - **No project copy of a house skill**: `add-error-code` comes from the devkit (GH-56); the
   template keeps only `.claude/rules/api-errors.md`, which that skill reads for the project's
   own names.
@@ -609,8 +624,10 @@ any project's.
   ships), points the template at the tarballs through pnpm overrides in its
   `pnpm-workspace.yaml`, installs, and runs the template's own `format:check`, `lint` and
   `build` (production) plus `hassan-devkit ci:doctor`. Every check runs even after one failed.
+  Then it makes a project of the checkout (GH-83): `project:check` has to fail, and after
+  `project:rename` it has to pass, together with `ci:check` and `ci:affected`.
   The logic is `scripts/template-check.mjs`, so the same run works locally against a throwaway
-  clone: `pnpm template:check <path>` (it rewrites that clone's workspace file and lockfile).
+  clone: `pnpm template:check <path>` (it rewrites that clone, the rename included).
   The job runs on the template's toolchain (its pnpm, its Node).
   - A change that needs a matching template change says so in its pull request and lands the
     template change first: the job always reads the template's `main`.

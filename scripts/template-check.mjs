@@ -17,19 +17,43 @@ import { parseDocument } from 'yaml';
  * builds plus `hassan-devkit ci:doctor`. Every check runs even after one failed, so one run
  * shows everything a change breaks.
  *
- * It rewrites `pnpm-workspace.yaml` and `pnpm-lock.yaml` of the template checkout: point it
- * at a throwaway clone, never at one with work in progress.
+ * Then it makes a project of the template (GH-83): `project:check` has to find the placeholders,
+ * and after `project:rename` it has to find none and the renamed project has to pass `ci:check`
+ * and `ci:affected`. These steps build on each other, so the first failure ends them.
+ *
+ * It rewrites the template checkout, the rename included: point it at a throwaway clone, never
+ * at one with work in progress.
  */
 
 const DEVKIT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const devkit = (...args) => ['pnpm', 'exec', 'hassan-devkit', ...args];
 
 /** The template's own root scripts — it owns what they mean — then the unreleased doctor. */
 const CHECKS = [
   { name: 'format check', command: ['pnpm', 'format:check'] },
   { name: 'lint', command: ['pnpm', 'lint'] },
   { name: 'production builds', command: ['pnpm', 'build'] },
-  { name: 'ci:doctor', command: ['pnpm', 'exec', 'hassan-devkit', 'ci:doctor'] },
+  { name: 'ci:doctor', command: devkit('ci:doctor') },
 ];
+
+/** From template to project, in this order. `fails`: the exit code has to be 1, not 0. */
+export const RENAME_STEPS = [
+  { name: 'project:check finds the placeholders', command: devkit('project:check'), fails: true },
+  { name: 'project:rename', command: devkit('project:rename', '--name', 'Field Notes') },
+  { name: 'install the renamed project', command: ['pnpm', 'install', '--no-frozen-lockfile'] },
+  { name: 'project:check finds none', command: devkit('project:check') },
+  { name: 'config:check', command: devkit('config:check') },
+  // The template's api-contract check compares with the git index, so the renamed files go there first.
+  { name: 'stage the rename', command: ['git', 'add', '--all'] },
+  { name: 'ci:check on the renamed project', command: devkit('ci:check') },
+  { name: 'ci:affected on the renamed project', command: devkit('ci:affected') },
+];
+
+/** Pure but for `status`: the first step whose exit code is not the expected one, or null. */
+export function firstUnexpected(steps, status) {
+  return steps.find((s) => status(s) !== (s.fails ? 1 : 0)) ?? null;
+}
 
 /**
  * Pure: the template's `pnpm-workspace.yaml` with one pnpm override per packed package, so
@@ -66,10 +90,12 @@ function step(title, fn) {
   }
 }
 
-function succeeds(command, cwd) {
+function exitCode(command, cwd) {
   const [bin, ...args] = command;
-  return spawnSync(bin, args, { cwd, stdio: 'inherit' }).status === 0;
+  return spawnSync(bin, args, { cwd, stdio: 'inherit' }).status;
 }
+
+const succeeds = (command, cwd) => exitCode(command, cwd) === 0;
 
 function main(templateArg) {
   const template = templateArg && resolve(templateArg);
@@ -93,6 +119,8 @@ function main(templateArg) {
   if (!installed) throw new Error('the template does not install on the unreleased packages');
 
   const failed = CHECKS.filter((check) => !step(`Template: ${check.name} (${check.command.join(' ')})`, () => succeeds(check.command, template)));
+  const broken = firstUnexpected(RENAME_STEPS, (s) => step(`Rename: ${s.name} (${s.command.join(' ')})`, () => exitCode(s.command, template)));
+  if (broken) failed.push(broken);
   if (failed.length) throw new Error(`the template fails on the unreleased packages: ${failed.map((check) => check.name).join(', ')}`);
   console.log('\nThe template passes on the unreleased packages.');
 }

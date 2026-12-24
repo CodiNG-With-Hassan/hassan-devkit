@@ -26,6 +26,11 @@ A skill written for this way of working and shipped by the devkit itself, as opp
 taken from the upstream skills dependency.
 _Avoid_: devkit skill, custom skill, vendored skill
 
+**Placeholder**:
+What a project made from the template replaces with its own: the template's name, slug, database,
+ticket prefix and host ports, and the text that calls the repository a template.
+_Avoid_: template name, dummy value, default
+
 **Ready ticket**:
 A ticket that has not been started and whose blockers are all done.
 _Avoid_: unblocked ticket, available ticket, next ticket

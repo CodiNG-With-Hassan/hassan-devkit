@@ -121,7 +121,7 @@ test('the shipped Claude content names no project', () => {
   // project-setup takes a fresh template clone to its setup PR: only the user starts it, every step is re-runnable, and the commits stay with /open-pr.
   const setup = readFileSync(join(pkgRoot, 'claude/skills/project-setup/SKILL.md'), 'utf8');
   assert.match(setup, /^disable-model-invocation: true$/m, 'user-invocable only: typing /project-setup is the ask for the ticket, the worktree and the repository settings');
-  const setupSteps = ['concept brief', 'gh issue create', 'hassan-devkit worktree:create <TICKET>-Project-Setup --no-up', 'hassan-devkit config:check', 'git grep', 'pnpm docker:dev:up', 'CONTEXT.md', 'the `grill-with-docs` skill', 'the `sync-theme` skill', 'gh repo edit', 'renovate.json', 'hassan-devkit ci:check', 'hassan-devkit ci:affected', 'type `/open-pr`'];
+  const setupSteps = ['concept brief', 'gh issue create', 'hassan-devkit worktree:create <TICKET>-Project-Setup --no-up', 'hassan-devkit project:check', 'hassan-devkit project:rename --name', 'hassan-devkit config:check', 'pnpm docker:dev:up', 'CONTEXT.md', 'the `grill-with-docs` skill', 'the `sync-theme` skill', 'gh repo edit', 'renovate.json', 'hassan-devkit ci:check', 'hassan-devkit ci:affected', 'type `/open-pr`'];
   for (const step of setupSteps) assert.ok(setup.includes(step), `project-setup lacks "${step}"`);
   const setupOrder = setupSteps.map((step) => setup.indexOf(step, setup.indexOf('## 1.')));
   assert.deepEqual(setupOrder, [...setupOrder].sort((a, b) => a - b), 'ask, ticket and worktree, rename, glossary, theme, repository, checks and handover');

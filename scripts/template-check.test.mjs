@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parse } from 'yaml';
-import { withOverrides } from './template-check.mjs';
+import { RENAME_STEPS, firstUnexpected, withOverrides } from './template-check.mjs';
 
 const WORKSPACE = `packages:
   - apps/*
@@ -36,4 +36,16 @@ test("the template's own overrides survive, except one of a packed package, whic
     'left-pad': '1.3.0',
     '@coding-with-hassan/devkit': 'file:/tmp/tarballs/coding-with-hassan-devkit-1.5.0.tgz',
   });
+});
+
+test('the rename steps end at the first one with an exit code it should not have', () => {
+  const ran = [];
+  const expected = (step) => {
+    ran.push(step.name);
+    return step.fails ? 1 : 0;
+  };
+  assert.equal(firstUnexpected(RENAME_STEPS, expected), null);
+  assert.deepEqual(ran, RENAME_STEPS.map((step) => step.name));
+  assert.equal(firstUnexpected(RENAME_STEPS, () => 0), RENAME_STEPS[0], 'a check that finds nothing in the template is broken');
+  assert.equal(firstUnexpected(RENAME_STEPS, () => 1), RENAME_STEPS[1]);
 });
