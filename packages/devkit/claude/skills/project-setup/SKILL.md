@@ -29,7 +29,7 @@ In the main checkout, run `hassan-devkit config:show --json` and `hassan-devkit 
 
 The template's placeholders are the project name `template` (`Template` in titles), the ticket
 key `TPL` with the `tpl-i18n` package named after it, and its host ports. A repository still
-has them when `config.worktree.projectName` is `template`.
+has them when `hassan-devkit project:check` exits 1.
 
 - **Fresh**: the placeholders are there and no worktree's branch ends in `-Project-Setup`.
   Start at step 1.
@@ -105,50 +105,39 @@ template's too: stop it there with `pnpm docker:dev:down`.
 
 ## 3. Rename the placeholders
 
-**Already done** when, in the setup worktree, `config.worktree.projectName` is the slug,
-`config.tracker` is the project's tracker and the searches of points 2 and 3 print nothing
-that is still a placeholder. After an interruption, those searches are the list of what is
-left.
+**Already done** when, in the setup worktree, `hassan-devkit project:check` exits 0 and
+`config.tracker` is the project's tracker.
 
-1. **The config block.** In the root `package.json`: the package name (`<slug>-monorepo`)
-   and, in the `hassan-devkit` block, `worktree.baseDir` (`../<slug>-worktrees`),
-   `worktree.projectName`, `worktree.ports`, `tracker`
-   (`{ "kind": "jira", "project": "<KEY>", "baseUrl": "<site>" }` or
-   `{ "kind": "github", "prefix": "<KEY>" }`), the package named in `ci.affected.adopted`,
-   `testCases.title`, `testCases.languages` and `db.name`. Run `hassan-devkit config:check`.
-2. **The names.** `git grep -n -I -i -e template -e tpl -- . ':!pnpm-lock.yaml'` lists every
-   candidate. Go through all of them:
+1. **The names and the ports.** With the values settled in step 1:
 
-   | Placeholder | Becomes | Found in |
-   |---|---|---|
-   | `template` as a name | the slug | the compose project and its fallbacks, dev image and volume names, stack guards in scripts, the editor workspace file (rename the file too), folder names in the docs |
-   | `template` as the database | the database name | `.env.dist`, the server list of the database tooling |
-   | `Template`, `TEMPLATE` | the project name | page titles, the API title, the start pages' copy in every language, the acceptance cases, the wordmark and its accessible name, headings in the docs |
-   | `TPL`, `tpl` | `<KEY>`, in the same case | branch and ticket examples in the docs |
-   | `tpl-i18n` | `<key>-i18n` | the package's own name, every import, the frontends' asset globs and prebundle excludes, the install filters of the Dockerfiles, the docs |
+   ```sh
+   hassan-devkit project:rename --name "<Name>" --slug <slug> --prefix <KEY> --ports api=<port>,db=<port>,customer=<port>,admin=<port>,pgadmin=<port>
+   hassan-devkit project:check
+   ```
 
-   The word stays where it is not the placeholder: an Angular template (`templateUrl`,
-   `ng-template`), the devkit's workflow template. Text that describes the repository as a
-   template (every name is a placeholder, how to start a project from it, how the template is
-   maintained) is rewritten for the project or removed.
-3. **The ports.** `git grep -n -I -w -e <port>` with one `-e` per base port of the template.
-   Only the host side moves: the `${DEVKIT_PORT_<NAME>:-<port>}` fallbacks of the compose
-   file, the CORS origins of `.env.dist`, the host fallbacks in scripts (a proxy target, the
-   spec URL) and the port tables in the docs. The managed block of `.env.dist` is not edited
-   by hand: point 5 regenerates it. Inside the compose
-   network every service keeps its standard port: `EXPOSE`, `PORT=`, the right-hand side of a
-   port mapping, `http://<service>:<port>`, a dev server's own port and the database's
-   `DB_PORT` are not placeholders.
+   The command rewrites every placeholder: the `hassan-devkit` block, the package, compose,
+   image and database names, the titles, the ticket prefix, the `tpl-i18n` package and the host
+   ports. It asks nothing, `--dry-run` shows what it would change, and a second run only does
+   what is left. The check exits 1 and names each place while a placeholder is left. Fix a place
+   it still names by hand, and report it: the devkit's list and the template disagree there.
+   A Jira key with an underscore is no prefix for the command: pass it without the underscore
+   and correct the ticket examples in the docs at point 2.
+2. **The tracker.** The command keeps the template's GitHub tracker, with the project's prefix.
+   With Jira, set `tracker` in the `hassan-devkit` block of the root `package.json` to
+   `{ "kind": "jira", "project": "<KEY>", "baseUrl": "<site>" }`, and rewrite the lines of the
+   docs that call the tickets GitHub issues (`git grep -n -i "github issue"`).
+3. **The config.** Run `hassan-devkit config:check`.
 4. **The languages.** When they differ from the template's, add and remove languages the way
    the project's i18n rule describes under "Adding a language" (`.claude/rules/i18n.md`); a
    removed language leaves the same places. The first one is the fallback.
    `testCases.languages` takes only the languages the workbook generator has strings for:
    `hassan-devkit test-cases:generate` names them when one is missing. Such a language still
    ships in the apps, and step 7 reports it as having no acceptance workbook yet.
-5. **What is generated is regenerated, never edited.**
+5. **What is generated is regenerated.** The command wrote the new names into the generated
+   files too, so that the check covers them. Their generators have the last word:
    - `pnpm install`, not frozen: the lockfile names the renamed package.
-   - `hassan-devkit init --only env,agents` rewrites the managed block of `.env.dist` (compose
-     project, ports, URLs) and `docs/agents/*.md` for the new tracker.
+   - `hassan-devkit init --only env,agents` rewrites the managed block of `.env.dist` and
+     `docs/agents/*.md` for the new tracker.
    - The worktree's own `.env` was written before the rename and is not in git. Bring the part
      above the managed block in line with the renamed `.env.dist`, then run
      `pnpm docker:dev:up`: it rewrites the managed block for the new ports and builds the
@@ -159,7 +148,7 @@ left.
      only.
    - `hassan-devkit test-cases:generate`.
 
-Done when the searches are clean and the stack of the setup worktree answers under the
+Done when `project:check` exits 0 and the stack of the setup worktree answers under the
 project's name.
 
 ## 4. Glossary and first ADRs
@@ -231,11 +220,16 @@ Then Renovate:
 before it.
 
 ```sh
+git add --all
+hassan-devkit project:check
 hassan-devkit ci:check
 hassan-devkit ci:affected
+git reset --quiet
 ```
 
-Both read the working tree, so the uncommitted setup is what they check. Fix what the rename
+They read the working tree, so the uncommitted setup is what they check. It is staged for them
+because the API contract check compares the generated files with the index, and unstaged again,
+also after a failure, so that `/open-pr` plans its commits from a clean index. Fix what the rename
 broke (a missed import, a file that was not regenerated) and run them again. Any other
 failure: stop and report it.
 
