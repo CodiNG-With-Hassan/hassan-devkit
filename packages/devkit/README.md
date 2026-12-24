@@ -222,7 +222,7 @@ It runs in a ticket worktree like any other change, stops on the base branch and
 
 1. It asks for the project name, the tracker (a Jira project, or GitHub issues with a ticket key), the languages and a concept brief (a file or pasted text). It derives the slug, the database name and a set of host ports that collide with none of the projects checked out next to it, and shows them for correction.
 2. It creates the setup ticket in the tracker, with the answers and the brief as its description, and the setup worktree: `hassan-devkit worktree:create <TICKET>-Project-Setup --no-up`.
-3. It renames the template's placeholders in that worktree: the `hassan-devkit` config block, the project name (`template`, `Template`), the ticket key (`TPL`, and with it the `tpl-i18n` package), the host ports and the languages. Generated files are regenerated, not edited: the lockfile, the managed block of `.env.dist` and `docs/agents/*.md` (`hassan-devkit init --only env,agents`), the API spec and its packages (from the worktree's own stack, which starts here under the project's name), the acceptance workbooks.
+3. It renames the template's placeholders in that worktree with [`project:rename`](#from-template-to-project-projectrename-projectcheck), proves with `project:check` that none is left, and sets the tracker and the languages. Generated files are regenerated, not edited: the lockfile, the managed block of `.env.dist` and `docs/agents/*.md` (`hassan-devkit init --only env,agents`), the API spec and its packages (from the worktree's own stack, which starts here under the project's name), the acceptance workbooks.
 4. It runs the `grill-with-docs` skill on the concept brief, which writes `CONTEXT.md` and an ADR for each decision the brief forces. `grill-with-docs` is user-typed only; typing `/project-setup` is the ask for it here.
 5. It runs the `sync-theme` skill (skipped, and reported, when there is no design system yet).
 6. It sets the repository settings: merge commits as the only merge method (a squash or a rebase drops the commits' signatures and standard subjects) and delete branch on merge. Branch rules are not set: they are unavailable on private repositories on the free plan. For Renovate it removes the template's own automerge rule from `renovate.json` and gives you the link to add the repository to the Renovate app, which a personal token cannot do.
@@ -231,6 +231,30 @@ It runs in a ticket worktree like any other change, stops on the base branch and
 It never commits or pushes. Its report ends with what to do once the setup PR is merged: run `hassan-devkit worktree:prune` in the main checkout before bringing `main` in, because the setup worktree was created under the template's `worktree.baseDir` and the devkit stops looking there once the project's own config is in. The report also names what the merge does not reach: the main checkout's own `.env`, and with a Jira tracker the ticket's `merged` transition. Specs and tickets come after it, with the `to-spec` and `to-tickets` skills; deployment configuration is out of scope.
 
 Project-specific rules stay in the project's own `CLAUDE.md` below the import. A devkit bump therefore changes what Claude does with nothing to re-commit.
+
+### From template to project (`project:rename`, `project:check`)
+
+```sh
+hassan-devkit project:rename --name "Field Notes"   # rewrite every placeholder of a fresh clone of the template
+hassan-devkit project:check                         # exit 1 while one is left, naming each place
+```
+
+`project:rename` gives a repository made from the template its own names: the package names, the compose project, the database, the image names, the titles, the ticket prefix `TPL`, the `tpl-i18n` package, the host ports and the `hassan-devkit` block. It also rewrites or removes the text that calls the repository a template. It has no prompts, so a script or a CI job can run it, and a second run changes nothing.
+
+| Option | Default for `--name "Field Notes"` | Used for |
+|---|---|---|
+| `--slug` | `field-notes` | packages, compose project, images, worktree folder; with underscores the database (`field_notes`) |
+| `--prefix` | `FN` (the initials, or the first three letters of a single word) | the ticket prefix and the `fn-i18n` package |
+| `--ports api=3400,db=5832` | the template's ports moved by one offset that follows from the slug | the base host ports; a port you leave out keeps its derived value |
+| `--dry-run` | | prints each place and what it becomes, writes nothing |
+
+The derived ports are clear of the template's, but the command does not look at the other projects on the machine: pass `--ports` when they collide. It refuses values that are still the template's, because the check could not tell them from a placeholder. The changed files go through the project's own Prettier when it is installed. Then run `pnpm install`.
+
+`project:check` exits 0 in a repository that was not made from the template. It recognises one by its root `package.json`: one of the template's own names, or its set of port names (`api`, `db`, `customer`, `admin`, `pgadmin`), which a rename keeps. Both commands read one list, `src/core/placeholders.js`.
+
+`ci:check` on the uncommitted rename needs `git add --all` first: the template's API contract check compares the generated client with the git index.
+
+The glossary, the brand, the tracker kind and the repository settings are not placeholders; `/project-setup` handles them.
 
 ### Acceptance test cases (`test-cases:generate`)
 

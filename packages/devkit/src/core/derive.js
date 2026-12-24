@@ -51,7 +51,7 @@ export function issueNumberFromKey(key, tracker) {
   return m ? Number(m[1]) : null;
 }
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The commit-subject regex CI and the commit-writer agent share:
