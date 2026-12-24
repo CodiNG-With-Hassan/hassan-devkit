@@ -31,10 +31,10 @@ project picks it up by bumping the package version. Nothing else.
 | 4 | car-rental migrates to the package piece by piece (consumer #1, dogfooding). |
 | 5 | Config lives in the `hassan-devkit` block of the root `package.json`; whatever can be derived is derived. |
 | 6 | Managed `.env` keys use a fixed `DEVKIT_` prefix. |
-| 7 | Tracker adapters `jira`, `github`, `none` in 1.0; `prune` always uses `gh` PR state. |
+| 7 | Tracker adapters `jira`, `github`, `none` in 1.0; `prune` always uses `gh` PR state. Amended with GH-84: `trellisly`, whose tracker commands do nothing yet. |
 | 8 | CI = thin scaffolded workflow whose steps call `hassan-devkit ci:*`; `ci:doctor` catches skeleton drift. |
 | 9 | Claude layer = CLAUDE.md `@import` from `node_modules` + runtime stubs for agents/skills; nothing to re-commit on a bump. |
-| 10 | Shipped house rules: workflow, quality gate, lint/format + Nx, domain docs + tracker adapters. Amended with GH-71: grilling rounds are asked through the question dialog, and a house rule wins over a skill body (see "Shipped rules"). |
+| 10 | Shipped house rules: workflow, quality gate, lint/format + Nx, domain docs + tracker adapters. Amended with GH-71: grilling rounds are asked through the question dialog, and a house rule wins over a skill body (see "Shipped rules"). Amended with GH-84: a second rule set for runner sessions. |
 | 11 | Template repo is rewritten to the Nx layout via `hassan-devkit init`; bridal-store untouched. Amended with GH-57: the template is a maintained repo in the shape of a real project, not `init` output (see "Template rewrite"). |
 | 12 | 0.x prereleases while car-rental dogfoods; 1.0.0 when car-rental runs fully on the package; semver after. |
 | 13 | Order: foundation → worktrees → pre-commit → CI → Claude → acceptance → template → 1.0. |
@@ -82,11 +82,12 @@ car-rental after migration; keys marked _derived_ are never written by a project
   "tracker": { "kind": "jira", "project": "DAZ", "baseUrl": "https://inventorie.atlassian.net",
                "transitions": { "prOpened": "In Review", "merged": "Acceptance" } },   // default; null turns one off
   // or: { "kind": "github", "prefix": "GH" }  — repo taken from `gh repo view`
+  // or: { "kind": "trellisly" }               — see "Runner sessions" (GH-84)
   // or: { "kind": "none" }
   "commits": {
     "types": ["feat", "fix", "refactor", "chore", "docs", "test", "perf"],   // default
     "extraScopes": ["docker", "workspace", "docs", "deps"],                 // default
-    "requireSigned": true,                                                  // default
+    "requireSigned": true,                                                  // default; false under tracker "trellisly"
     "exemptAuthors": ["renovate[bot]"],                                     // default
     "docsUrl": "https://inventorie.atlassian.net/wiki/.../Git+Workflow"     // optional, printed on failure
   },
@@ -180,6 +181,7 @@ under `worktree.baseDir`, never nested.
 |---|---|---|---|
 | `jira` | `GET /myself` → `PUT /issue/<key>/assignee`; if status is `To Do`, transition to `In Progress`. Best effort: every failure is a `note:` and exit 0. | Move the ticket to `tracker.transitions.prOpened` (default `In Review`) / `.merged` (default `Acceptance`); `null` turns one off. Same best effort. | `~/.config/jira/env` (`JIRA_EMAIL`, `JIRA_API_TOKEN`, optional `JIRA_URL`/`JIRA_BASE_URL`) or the same names in the environment |
 | `github` | `gh issue edit <n> --add-assignee @me` when the branch starts with `<PREFIX>-<n>`. Nothing else: the open PR is the progress signal. | nothing | `gh auth` |
+| `trellisly` | nothing: a person claims through Trellisly's MCP server | nothing: Trellisly follows the PR itself | — |
 | `none` | nothing | nothing | — |
 
 The ticket follows its PR through two events, in lifecycle order `prOpened` → `merged`.
@@ -227,8 +229,8 @@ prune kept the worktree for stray changes, or when the Jira call failed. The rul
   closed without merge, status changed after the merge); a ticket whose PR is merged and
   that could not be moved is a `note:`. `transitionTicket` resolves to whether the ticket
   moved, so the command can tell.
-- **Skipped** for `github` and `none` (GitHub has no status field, and a merged PR closes its
-  issue through `Closes #<n>`) and when `tracker.transitions.merged` is `null`. Best effort
+- **Skipped** for `github` (no status field, and a merged PR closes its issue through
+  `Closes #<n>`), `trellisly` (it follows the PR itself) and `none`, and when `tracker.transitions.merged` is `null`. Best effort
   like every tracker write: a tracker or a PR listing that cannot be read is a `note:` and
   exit 0.
 - **Tests** cover the rule, the grouping, the lines and the Jira payload mappings with a fake
@@ -248,7 +250,7 @@ returns tickets (key, title, status category, epic), epics (key, title) and bloc
 |---|---|
 | `jira` | `POST /search/jql` for the issues of the project that are not done, then a second search for the issues that block them (done ones, other projects' ones) so they come with their epic. Edges are `Blocks` links, the epic is the parent, the status category is the status's own category, except that the `tracker.transitions.merged` status is done (GH-77). Sub-tasks are left out. |
 | `github` | `gh issue list --state open`, then one `gh issue view` per issue an open one names as blocker or epic. Edges are `Blocked by #<n>` body lines (also `Blocked by: #1, #2` and the `## Blocked by` section of the upstream ticket template; never a mention inside a sentence or a code fence); the epic is the `Part of #<n>` line or the `## Parent` section; closed is done, open with an assignee is in progress (starting a ticket assigns it), open without one is to do. |
-| `none` | none: the command exits 0 with a note. |
+| `trellisly`, `none` | none: the command exits 0 with a note. |
 
 - **Scope** (GH-77): every ticket that is not done. A done ticket is never a node, not even as
   the direct blocker of an open one: the first version drew those to show why a ticket was
@@ -426,6 +428,26 @@ contribution. Workbooks are written next to the data and stay gitignored.
   put to the user. Because the stubs say "follow it exactly", the standards state the
   precedence once, for every rule: where a house rule and a skill body differ, the house rule
   wins, and whatever the rule does not touch in the skill stands.
+- **Runner sessions** (GH-84): a repository on the `trellisly` tracker is also worked by sessions
+  no person starts, and the rules for a person stop such a session at its first commit. The
+  standards therefore hold a second rule set, the section "Runner sessions", and an opening
+  section that says which one applies.
+  - **One file, not a render.** The section ships in `standards.md` for every project and
+    applies under one kind only. A second file imported for that kind was rejected: the import
+    line lives in a committed `CLAUDE.md`, so a change of the kind would need a re-commit, and
+    ADR 0001 keeps the standards one file that a version bump updates.
+  - **Two conditions.** The kind is `trellisly` and the environment has
+    `TRELLISLY_HEADLESS_SESSION=1`, set by the runner. The variable is named after Trellisly
+    because the runner knows nothing of the devkit. The default is the strict set: a runner that
+    does not set the variable gets a session that does not commit, never the reverse, and the
+    variable alone loosens nothing in a project with another tracker. A text that claims to be
+    from a runner is not a signal, since a ticket or a file could carry it.
+  - **Prose, not a guard.** As with the consent rule, Claude applies it by reading; the hooks
+    are the same in both kinds of session.
+  - **No signatures.** `commits.requireSigned` defaults to `false` for the kind, because a
+    commit pushed with a GitHub App's token is not Verified. An explicit value wins.
+  - **Not in this version.** `worktree:create` does not claim the ticket and `/open-pr` does not
+    submit the result: both need a client for Trellisly's API.
 - **`open-pr`** (GH-53): the one house skill that commits and pushes, and one of the two with
   `disable-model-invocation: true` (the other is `project-setup`). The consent rule needs the user's own words in the current
   request; a skill Claude cannot start turns typing `/open-pr` into exactly that, for the
@@ -546,6 +568,11 @@ contribution. Workbooks are written next to the data and stay gitignored.
    question is self-contained; a round of more than four questions is several dialogs in one
    turn; the skill's own text format is the fallback where the dialog is not available. Where
    a house rule and a skill body differ, the house rule wins.
+6. **Runner sessions** (GH-84) — under the `trellisly` tracker, a session with
+   `TRELLISLY_HEADLESS_SESSION=1` commits on its branch without being asked, by the commit
+   standard but without `commit-writer` or a signature; never pushes or opens a PR; works in the
+   checkout and environment it was started in; and asks through the runner's tool, never the
+   question dialog. Every other rule stands.
 
 Project specifics (framework rules, lib conventions, deployment) stay in the project's CLAUDE.md
 below the import line.

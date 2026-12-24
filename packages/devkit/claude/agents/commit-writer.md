@@ -37,14 +37,15 @@ list, the scope list derived from the workspace (every project directory name pl
 extras) and the exact regex the CI job applies to every non-merge commit subject. That output
 is the source of truth — never copy a list from memory or from another repo.
 
-- Subject shape: `<TICKET> <type>(<scope>): <subject>` (no ticket part when the repo has no
-  tracker configured).
+- Subject shape: `<TICKET> <type>(<scope>): <subject>` (no ticket part when `commits:show`
+  prints `none` for the ticket).
 - Both lists are CLOSED. Never invent a type or scope (`admin`, `ops`, `ci`, `infra`, `fe`,
   `be` are typical wrong guesses). Root-level tooling, scripts, CI and compose files use
   `workspace`; `docker/` uses `docker`; documentation-only commits use `docs`; pure dependency
   bumps use `deps`.
 - The first character after `: ` must be lowercase. No trailing period.
-- CI requires commits to be Verified (signed) — remind the caller if
+- CI requires commits to be Verified (signed), unless `commits.requireSigned` in
+  `hassan-devkit config:show --json` is `false` — remind the caller if it is required and
   `git config commit.gpgsign` is not `true`.
 
 ## How to work

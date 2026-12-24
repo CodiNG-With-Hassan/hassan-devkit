@@ -75,7 +75,7 @@ test('init refuses to run on an invalid block', async () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   pkg['hassan-devkit'].tracker = { kind: 'gitlab' };
   writeFileSync(join(root, 'package.json'), JSON.stringify(pkg, null, 2));
-  await assert.rejects(init({ root, log: quiet }), /tracker\.kind: expected one of jira \| github \| none/);
+  await assert.rejects(init({ root, log: quiet }), /tracker\.kind: expected one of jira \| github \| trellisly \| none/);
 });
 
 test('init on a workspace without a worktree block adds the skeleton but leaves .env.dist alone until it is filled in', async () => {
