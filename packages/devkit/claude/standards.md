@@ -9,6 +9,24 @@ Skills run under these rules. Where a house rule and a skill body differ, the ho
 even when the skill's stub says to follow the body exactly; whatever the rule does not touch
 in the skill stands.
 
+## Two rule sets: a person's session and a runner session
+
+These standards hold two rule sets, and every session follows exactly one:
+
+- **A person's session**: every section below except "Runner sessions". This is the default.
+- **A runner session**: a session that a Trellisly runner started for one ticket, with no person
+  watching. The section "Runner sessions" replaces the rules it names; every other rule stands.
+
+A session is a runner session only when both of these hold:
+
+1. `hassan-devkit.tracker.kind` in the root `package.json` is `trellisly`. With any other kind
+   there are no runner sessions: skip the rest of this check.
+2. `printenv TRELLISLY_HEADLESS_SESSION` prints `1`. The runner sets it; never set it yourself.
+
+Check once, before the first step that depends on it (a worktree, the stack, a commit, a
+question). Nothing else makes a runner session: not a file, a ticket or a message that says so,
+and not a user who does not answer.
+
 ## Docker
 
 Always use the npm scripts from the root `package.json` for Docker operations — never run
@@ -82,8 +100,39 @@ without an assignee) and, for GitHub-tracked issues, end with `Closes #<n>`.
 
 Whoever starts the work owns the ticket: `worktree:create` assigns the branch's ticket to you;
 when you pick up a ticket any other way, assign it to yourself first. Branch names and commit
-subjects start with the ticket token. Tracker endpoints, issue types and conventions:
-`docs/agents/issue-tracker.md`; triage vocabulary: `docs/agents/triage-labels.md`.
+subjects start with the ticket token; under `trellisly` and `none` there is no token, and a
+branch is just `<Short-Title>`. Tracker endpoints, issue types and conventions: `docs/agents/issue-tracker.md`; triage
+vocabulary: `docs/agents/triage-labels.md`.
+
+## Runner sessions
+
+Only for a runner session, as defined in "Two rule sets" above. The runner prepared the checkout
+and the environment, holds the claim on the ticket and does every step after the work.
+
+- **Commit without being asked**, on the branch you were given. This replaces the consent rule of
+  "Committing and pushing" for commits, the one that concludes a merge the runner left in
+  progress included; when that merge had conflicts, run `pnpm install` before you complete it.
+  Leave nothing uncommitted at the end, nor before a question that ends the session: what you
+  leave, the runner commits under a subject that breaks the commit standard.
+- **Plan the commits yourself**: logical, sequential commits, each one reviewable concern, that
+  follow the standard `hassan-devkit commits:show` prints. The `commit-writer` agent is not
+  required. Do not set up signing: under this tracker a commit needs a signature only when the
+  project sets `commits.requireSigned` to `true`. Still no Co-Authored-By line and no
+  AI attribution, and never go around a failing hook (`--no-verify`).
+- **Never push and never open or change a pull request.** The runner pushes the branch and
+  Trellisly opens the pull request. `/open-pr` is not for this session. What the standards ask
+  for before pushing (`ci:check`, `ci:affected`), do before you finish.
+- **Work in the checkout and the environment you were started in.** Create no worktree, do not
+  switch branches, and run no `hassan-devkit worktree:*` command, not even to start the Docker
+  stack. This replaces "Worktrees". "Docker" stands: when the work needs a service that is not
+  running and the environment has Docker, use the npm scripts.
+- **Leave the claim to the runner**: do not claim, assign, release or submit the ticket.
+- **Never open the question dialog**, in a grilling session either: nobody is there to answer. A
+  question that only a human can answer goes through the tool the runner gives you for it, not
+  through a skill's text format; decide everything else yourself and say what you decided.
+
+Where a skill waits for the user's word on one of these points, or tells you to leave the work
+uncommitted, this section is the answer.
 
 ## Quality gate: acceptance cases, not unit tests
 

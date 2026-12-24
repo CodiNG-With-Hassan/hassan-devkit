@@ -7,6 +7,10 @@ description: "Implement a piece of work based on a spec or set of tickets, the h
 
 Implement the work described by the user in the spec or tickets.
 
+In a runner session (the house standards say how to recognise one) the section "Runner sessions"
+of the standards replaces the first and the last point below: work in the checkout you were
+started in, and commit there without being asked.
+
 - Work in the ticket's worktree (`hassan-devkit worktree:create <TICKET>-<Short-Title>` when
   none exists); assign the ticket to yourself if the worktree command did not.
 - Read `CONTEXT.md` and the relevant `docs/adr/` first and use the glossary's terms.
