@@ -30,6 +30,11 @@ _Avoid_: devkit skill, custom skill, vendored skill
 A ticket that has not been started and whose blockers are all done.
 _Avoid_: unblocked ticket, available ticket, next ticket
 
+**Runner session**:
+A Claude Code session that a Trellisly runner starts for one ticket, with no person watching. The
+house standards hold a rule set of their own for it, next to the one for a person's session.
+_Avoid_: headless session, unattended session, AFK session
+
 **Setup PR**:
 The first pull request of a project created from the template: the one that turns the template
 into that project.
