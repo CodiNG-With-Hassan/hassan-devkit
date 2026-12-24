@@ -43,6 +43,17 @@ test('tracker kinds resolve with their defaults', () => {
   });
 });
 
+test('the trellisly tracker: a valid kind without settings, whose commits need no signature unless the project asks for it', () => {
+  const tracker = { kind: 'trellisly' };
+  assert.deepEqual(validateConfig({ tracker }), []);
+  const signed = (raw) => resolveConfig(raw, { rootName: 'x' }).commits.requireSigned;
+  assert.deepEqual(resolveConfig({ tracker }, { rootName: 'x' }).tracker, { kind: 'trellisly' });
+  assert.equal(signed({ tracker }), false);
+  assert.equal(signed({ tracker, commits: { requireSigned: true } }), true, 'an explicit value wins');
+  for (const kind of ['github', 'none']) assert.equal(signed({ tracker: { kind } }), true, `${kind} keeps the default`);
+  assert.match(validateConfig({ tracker: { kind: 'trello' } }).join(), /tracker\.kind: expected one of jira \| github \| trellisly \| none/);
+});
+
 test('jira transitions: each key defaults on its own, null turns that transition off', () => {
   const transitions = (t) => resolveConfig({ tracker: { kind: 'jira', project: 'DAZ', transitions: t } }, { rootName: 'x' }).tracker.transitions;
   assert.deepEqual(transitions({ prOpened: 'Code Review' }), { prOpened: 'Code Review', merged: 'Acceptance' });

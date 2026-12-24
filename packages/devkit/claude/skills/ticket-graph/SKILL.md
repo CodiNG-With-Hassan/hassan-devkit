@@ -37,10 +37,10 @@ The command prints one line per started ticket, on stdout or as a `note:` on std
 - `note: catch-up: only the newest <n> PRs were read …`: a ticket left with `no PR` may have
   an older, merged one.
 
-A single line and no ticket lines means there was nothing to do (tracker `github` or `none`,
-where a merged PR closes its issue; `tracker.transitions.merged` set to `null`; no started
-ticket) or the command could not read the tracker or the PRs (a `note:`). Either way go on to
-step 2: the catch-up is best effort and the chart is drawn regardless.
+A single line and no ticket lines means there was nothing to do (tracker `github`, where
+a merged PR closes its issue, `trellisly` or `none`; `tracker.transitions.merged` set to
+`null`; no started ticket) or the command could not read the tracker or the PRs (a `note:`).
+Either way go on to step 2: the catch-up is best effort and the chart is drawn regardless.
 
 Report before the chart: one line per ticket it moved, then the tickets it left, each with its
 reason.
@@ -63,8 +63,8 @@ merged PR moves a ticket to: `tracker.transitions.merged` of the `hassan-devkit`
 `package.json`, `Acceptance` when that is not set or `null`. That is what "a done ticket"
 means in the steps below.
 
-No chart, no skill: when the command exits with a note (tracker `none`) or fails (the tracker
-could not be read), report what it printed and stop.
+No chart, no skill: when the command exits with a note (tracker `trellisly` or `none`)
+or fails (the tracker could not be read), report what it printed and stop.
 
 Check the chart against step 1 before showing it:
 

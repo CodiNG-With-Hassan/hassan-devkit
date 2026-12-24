@@ -78,8 +78,8 @@ const LEFT = { none: 'no PR', closed: 'PR closed without merge' };
 /**
  * `tracker:catch-up [--dry-run]`: run the catch-up for `tracker`, one line per started ticket
  * (moved, or left and why). Resolves to `{ moved: [key], left: [{ key, reason }] }`, or
- * to `null` when nothing was looked at: a tracker without a status to move (`github`, `none`),
- * the `merged` transition turned off, or a tracker or PR listing that could not be read.
+ * to `null` when nothing was looked at: a tracker without a status to move (`github`,
+ * `trellisly`, `none`), the `merged` transition turned off, or a tracker or PR listing that could not be read.
  * Reasons: `open`, `none`, `closed` (the PRs), `sent-back` (status changed after the merge),
  * `unknown` (the status changes could not be read), `failed` (the move did not happen).
  * `dryRun` applies the rule and moves nothing: whether the workflow offers the transition is

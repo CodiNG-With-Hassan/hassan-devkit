@@ -37,6 +37,8 @@ test('ticket tokens per tracker kind', () => {
   assert.equal(ticketPattern(jira), 'DAZ-[0-9]+');
   assert.equal(ticketPattern(gh), 'GH-[0-9]+');
   assert.equal(ticketPattern({ kind: 'none' }), null);
+  assert.equal(ticketPattern({ kind: 'trellisly' }), null);
+  assert.equal(ticketKeyFromBranch('trellisly/claim-routes-1a2b3c4d', { kind: 'trellisly' }), null);
   assert.equal(ticketKeyFromBranch('DAZ-42-FE-Some-Feature', jira), 'DAZ-42');
   assert.equal(ticketKeyFromBranch('DAZ-42', jira), 'DAZ-42');
   assert.equal(ticketKeyFromBranch('DAZ-423x-broken', jira), null);

@@ -20,6 +20,7 @@ export function renderIssueTrackerDoc(tracker) {
   const head = GENERATED_HEADER('the "hassan-devkit.tracker" config');
   if (tracker.kind === 'jira') return head + jiraDoc(tracker);
   if (tracker.kind === 'github') return head + githubDoc(tracker);
+  if (tracker.kind === 'trellisly') return head + trellislyDoc();
   return (
     head +
     `# Issue tracker: none configured
@@ -148,6 +149,63 @@ The **map** is a single issue labelled \`wayfinder-map\`; child issues carry a \
 line at the top of the body and a \`wayfinder-<type>\` label (\`research\`/\`prototype\`/\`grilling\`/\`task\`).
 Blocking is a \`Blocked by #<n>\` line in the body (GitHub has no native blocking link outside
 Projects). Claim = assign to yourself; resolve = comment with the answer, then close.
+`;
+}
+
+function trellislyDoc() {
+  return `# Issue tracker: Trellisly
+
+The tickets and specs of this repo live in **Trellisly**, in the plan of the workspace this
+repository is connected to, and are reached through Trellisly's **MCP server**. The server
+describes each tool itself; the names below are the ones to look for. When the server is not
+connected, say so and ask the user to connect it: never invent another destination, and do not
+use GitHub issues instead.
+
+## A runner session
+
+In a runner session (the house standards say how to recognise one) the runner holds the claim
+and the first message is the ticket's work order. Do not claim, renew, release or submit, and
+skip "Conventions" below: the runner does those steps. The Trellisly tools the runner gives the
+session are the only ones to use.
+
+## Conventions
+
+- **Branches and commits** carry no ticket token: the commit subject is \`type(scope): …\` (see
+  \`hassan-devkit commits:show\`).
+- **Find work**: \`list_frontier\` lists the tickets that can be claimed now.
+- **Claim — always before you start a ticket**: \`claim_ticket\` with \`<Short-Title>\` as its
+  \`branch\`, then \`hassan-devkit worktree:create <Short-Title>\`. The devkit does not claim the
+  ticket for you. Pass the \`branch\` yourself: the name Trellisly would choose has a \`/\`, and the
+  devkit does not find a worktree in a nested folder again. Two cases differ:
+  - The answer lists \`earlierAttempts\` whose branch holds work: start from it, with
+    \`git fetch <remote> <earlier branch>:<Short-Title>\` before \`worktree:create\`.
+  - The ticket is in rework (its work order says so): its pull request stays, so leave \`branch\`
+    out and continue on the branch the claim answers. When that name has a \`/\`, ask the user
+    where to check it out.
+- **Keep the claim**: it is a lease. \`renew_claim\` while you work, \`release_ticket\` when you stop
+  without a result.
+- **Read a ticket**: \`get_work_order\` returns it with its spec, the results of its blockers and
+  its pointers.
+- **Submit**: \`submit_result\` once the pull request is open. The devkit does not submit for you,
+  and \`hassan-devkit tracker:transition\` moves nothing here: Trellisly follows the pull request
+  itself.
+- **Blocking**: a ticket declares its blockers as \`blocked_by\`, the only relation between
+  tickets; \`add_blocker\` adds one to the ticket you claimed.
+- \`hassan-devkit tickets:graph\` does not read Trellisly: its web app shows the plan.
+
+## When a skill says "publish to the issue tracker"
+
+A spec: \`create_spec\`. The tickets of a spec: \`create_draft_plan\`, which creates them as drafts
+that a member approves. One ticket for work you found while working on another: \`create_ticket\`.
+
+## When a skill says "fetch the relevant ticket"
+
+Fetch its work order (\`get_work_order\`). In a runner session you already have it.
+
+## Labels and wayfinding maps
+
+Tickets in Trellisly have no labels and there is no map issue. When a skill wants to set a triage
+label or keep a wayfinder map, say that this tracker has none and ask the user where it should go.
 `;
 }
 
