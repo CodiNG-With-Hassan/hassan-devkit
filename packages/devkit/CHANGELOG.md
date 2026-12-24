@@ -1,5 +1,24 @@
 # @coding-with-hassan/devkit
 
+## 1.9.0
+
+### Minor Changes
+
+- 8940136: Add `hassan-devkit project:rename` and `hassan-devkit project:check`. `project:rename --name "Field Notes"` gives a repository made from the template its own names: the package names, the compose project, the database, the image names, the titles, the ticket prefix, the i18n package, the host ports and the `hassan-devkit` block. `--slug`, `--prefix` and `--ports` override what it derives from the name, `--dry-run` prints what it would change. It has no prompts and a second run changes nothing. `project:check` exits 1 while a placeholder is left and names each place, and exits 0 in a repository that was not made from the template.
+
+  The `project-setup` skill runs both in step 3 instead of its own search and replace.
+
+- d790c4f: New tracker kind `trellisly`, for a repository whose tickets live in Trellisly, with house rules for the sessions a Trellisly runner starts.
+
+  Such a session has no person in it: the runner claims a ticket, runs Claude Code headless on the ticket's branch, pushes, and Trellisly opens the pull request. The house rules stopped it, because they let Claude commit only when the user asks.
+  - **`"tracker": { "kind": "trellisly" }`** is valid in the `hassan-devkit` block. The commit standard has no ticket token, as for `none`, and `commits.requireSigned` defaults to `false`: a commit pushed with a GitHub App's token is not Verified. An explicit `requireSigned` still wins.
+  - **Two rule sets in `claude/standards.md`.** The new section "Runner sessions" replaces some rules for a runner session: it commits on the branch it was given without being asked, in logical commits that follow `commits:show`; never pushes and never opens a pull request; creates no worktree and runs no `worktree:*` command; and asks through the tool the runner gives it, never the question dialog. Every other rule stands.
+  - **Which one applies.** A session is a runner session only when the kind is `trellisly` and the environment has `TRELLISLY_HEADLESS_SESSION=1`, which the runner sets. Without the variable the rules for a person apply, so a runner that does not set it yet gets a session that does not commit. In a project with another tracker nothing changes.
+  - **The tracker commands** (`worktree:create`'s ticket step, `tracker:transition`, `tracker:catch-up`, `tickets:graph`) behave as for `none`. `docs/agents/issue-tracker.md` renders for the kind and says how to claim and submit through Trellisly's MCP server.
+  - `commits:show` names the configured kind when there is no ticket token.
+
+  To switch a project: set the kind in `package.json` and run `hassan-devkit init --only agents`.
+
 ## 1.8.0
 
 ### Minor Changes
